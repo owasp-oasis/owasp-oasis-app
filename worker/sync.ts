@@ -1,3 +1,4 @@
+import { parseSeverity } from './severity.js';
 /**
  * GitHub sync engine: full cron sync, chunked manual sync, shared PR processor.
  *
@@ -12,7 +13,7 @@
 
 import type { Env, SyncResult, SyncStats, ParticipantData, PRResult } from './types.js';
 import {
-  setSyncState, rebuildContributors, rebuildDuplicates, syncVotesFromComments,
+  getSyncState, setSyncState, rebuildContributors, rebuildDuplicates, syncVotesFromComments,
   closeOneResolvedDuplicate,
   clearPRReviewProjection,
   reconcileCurrentParticipants,
@@ -381,6 +382,30 @@ export async function runSyncOneRepo(
     const closedPRs = await ghFetchAll<GitHubPR>(`/repos/${ORG}/${repo.name}/pulls?state=closed&sort=updated&direction=desc`, token);
     const repositoryPRs = [...openPRs, ...closedPRs];
     const allPRs = repositoryPRs.filter(pr => pr.updated_at >= repoSince);
+
+    // One-time severity backfill for PRs this sync will not reprocess, so known
+    // severities appear without an upstream PR edit. The listing is already in
+    // memory, so one statement per repository covers it: no extra GitHub
+    // requests, sync chunks or Workflow steps.
+    if (prStart === 0) {
+      const severityBackfillKey = `severity_backfill_v1:${repo.id}`;
+      if (await getSyncState(db, severityBackfillKey) !== 'done') {
+        const known = repositoryPRs
+          .filter(pr => pr.updated_at < repoSince)
+          .map(pr => [pr.id, parseSeverity(pr.title, pr.body)] as const)
+          .filter(([, severity]) => severity !== null);
+        if (known.length) {
+          await db.prepare(`
+            UPDATE pull_requests
+               SET severity = (SELECT json_extract(value, '$[1]') FROM json_each(?1)
+                                WHERE json_extract(value, '$[0]') = pull_requests.id)
+             WHERE repo_id = ?2 AND severity IS NULL
+               AND id IN (SELECT json_extract(value, '$[0]') FROM json_each(?1))
+          `).bind(JSON.stringify(known), repo.id).run();
+        }
+        await setSyncState(db, severityBackfillKey, 'done');
+      }
+    }
 
     // Slice this chunk
     const chunk   = allPRs.slice(prStart, prStart + CHUNK_SIZE);
