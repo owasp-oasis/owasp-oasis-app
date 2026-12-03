@@ -362,13 +362,13 @@ No production records or credentials are used. `scripts/severity-fixtures.mjs`
 is shared by the browser harness and parser regression tests. The harness
 asserts every database severity after running real sync before starting its
 HTTP server. Unit and integration tests additionally cover queue preferences,
-backfilling unedited PRs across chunk boundaries without modifying votes, and
+backfilling unedited PRs in one statement per repository without modifying votes, and
 skipping the historical pass after it completes.
 
-Existing installations must apply `0017_candidate_severity.sql` before using
+Existing installations must apply `0018_candidate_severity.sql` before using
 this build. Do not reapply that migration after creating the current schema.
 The normal repository sync backfills explicit severity metadata once per
-repository in bounded chunks; findings with no declared severity stay unknown.
+repository in a single statement, using the PR listing it already fetched; findings with no declared severity stay unknown.
 
 ### Summary regression in the same preview
 
