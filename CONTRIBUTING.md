@@ -260,6 +260,11 @@ AI assistance is welcome, but the human contributor remains responsible for
 the entire submission. Give the agent this repository's [`AGENTS.md`](AGENTS.md)
 and relevant project documentation as its operating contract.
 
+New contributors can set their agent up with
+[`docs/agent-onboarding-prompt.md`](docs/agent-onboarding-prompt.md). The
+agent reads the project, checks your local setup, and writes a memory file for
+later sessions.
+
 Before submitting AI-assisted work:
 
 - inspect every change rather than accepting generated output wholesale;
