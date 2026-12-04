@@ -88,24 +88,31 @@ browser authorization mechanism.
 ### First-time setup
 
 ```bash
-npm install
+npm ci
 wrangler login
 
-# Create a local secrets file (ask a team lead for values)
+# Create a local secrets file, then fill it in (see below)
 cp .dev.vars.example .dev.vars
+
+# Create and seed the local D1 database
+npm run db:seed
 ```
 
-The `.dev.vars` file holds local copies of secrets (never committed). You need at minimum:
+The `.dev.vars` file holds local secrets and is git-ignored. Every value is one
+you create yourself, and [`.dev.vars.example`](.dev.vars.example) explains each
+one. Do not copy preview or production secrets into it. The required values are:
 
-```
-GITHUB_TOKEN=ghp_...
-ADMIN_SECRET=...
-GITHUB_CLIENT_ID=...
-GITHUB_CLIENT_SECRET=...
-ENVIRONMENT=development
-```
+| Variable | Where it comes from |
+|---|---|
+| `ENVIRONMENT` | `development` |
+| `OAUTH_CALLBACK_URL` | `http://localhost:8787/api/auth/callback`. Without it, local sign-in redirects to the preview site. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Your own GitHub OAuth App at https://github.com/settings/developers, with the callback URL above |
+| `GITHUB_TOKEN` | Your own fine-grained GitHub token with public-repository read-only access |
+| `TOKEN_ENCRYPTION_KEY`, `ADMIN_SECRET` | Random values: `openssl rand -hex 32` |
 
-`GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are needed to test the GitHub OAuth sign-in flow locally. Create a GitHub OAuth App at https://github.com/settings/developers and set the callback URL to `http://localhost:8787/api/auth/callback`.
+The HubSpot, Cloudflare analytics and welcome-email variables are optional and
+production-oriented; leave them unset unless you are working on that
+integration.
 
 ### Run the dev server
 
