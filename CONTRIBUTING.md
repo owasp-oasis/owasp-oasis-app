@@ -127,6 +127,10 @@ parallel implementations.
 
 - Add a forward migration in `migrations/` and update `schema.sql` so fresh
   databases and upgraded databases converge on the same schema.
+- Follow [`migrations/README.md`](migrations/README.md) to choose a migration
+  number that no other branch uses. Never rename, edit, or delete a migration
+  that has been applied anywhere: preview and production share one database, and
+  a renamed file runs again. `npm run check` rejects new reused numbers.
 - Prefer additive, retry-safe migrations and code that tolerates a staged
   rollout when practical.
 - Test the migration locally and document its rollback or forward-repair plan.
