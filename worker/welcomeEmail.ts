@@ -1,11 +1,13 @@
 import type { Env } from './types.js';
 import type { HubSpotSubmission } from './hubspot.js';
 import { WELCOME_EMAIL_HTML, WELCOME_EMAIL_SUBJECT, WELCOME_EMAIL_TEXT } from './welcomeEmailTemplate.js';
+import { hubspotApi } from './externalUrls.js';
+import { isAcceptance } from './capabilities.js';
 
 type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 type EmailEnv = Pick<Env, 'DB' | 'HUBSPOT_TOKEN'> & Partial<Env>;
 interface Receipt { status: string; sent_at: string | null }
-const CONTACTS = 'https://api.hubapi.com/crm/v3/objects/contacts/';
+const contactsUrl = (): string => hubspotApi('/crm/v3/objects/contacts/');
 const DATE_PROPERTY = 'welcome_email_sent_date';
 
 class WelcomeEmailError extends Error {
@@ -16,6 +18,8 @@ export function shouldSendWelcomeEmail(submission: HubSpotSubmission, env: Parti
   if (submission.source !== 'registration' || !submission.welcome_environment
     || submission.welcome_environment !== env.ENVIRONMENT) return false;
   if (env.WELCOME_EMAIL_MODE === 'live') return env.ENVIRONMENT === 'production';
+  // Capture records the message in D1 instead of sending it. Acceptance only.
+  if (env.WELCOME_EMAIL_MODE === 'capture') return isAcceptance(env);
   return env.WELCOME_EMAIL_MODE === 'test' && Boolean(env.WELCOME_EMAIL_TEST_RECIPIENT)
     && submission.email.trim().toLowerCase() === env.WELCOME_EMAIL_TEST_RECIPIENT?.trim().toLowerCase();
 }
@@ -33,7 +37,8 @@ export async function deliverWelcomeEmail(
   submission: HubSpotSubmission, env: EmailEnv, fetcher: Fetcher = fetch, now = new Date(),
 ): Promise<void> {
   if (!shouldSendWelcomeEmail(submission, env)) return;
-  if (!env.WELCOME_EMAIL || !env.WELCOME_EMAIL_FROM || !env.HUBSPOT_TOKEN) {
+  const capture = env.WELCOME_EMAIL_MODE === 'capture';
+  if (!env.HUBSPOT_TOKEN || (!capture && (!env.WELCOME_EMAIL || !env.WELCOME_EMAIL_FROM))) {
     throw new WelcomeEmailError('welcome_configuration_missing');
   }
   const email = submission.email.trim().toLowerCase();
@@ -54,7 +59,7 @@ export async function deliverWelcomeEmail(
     throw new WelcomeEmailError('welcome_delivery_needs_reconciliation');
   }
   const headers = { Authorization: `Bearer ${env.HUBSPOT_TOKEN}`, 'Content-Type': 'application/json' };
-  const contactUrl = `${CONTACTS}${encodeURIComponent(email)}?idProperty=email`;
+  const contactUrl = `${contactsUrl()}${encodeURIComponent(email)}?idProperty=email`;
   let sentAt = receipt.sent_at;
   if (!sentAt) {
     const lookup = await fetcher(`${contactUrl}&properties=${DATE_PROPERTY}`, {
@@ -81,10 +86,17 @@ export async function deliverWelcomeEmail(
       .bind(timestamp, key, environment).run();
     if (!claim.meta.changes) throw new WelcomeEmailError('welcome_delivery_in_progress');
     try {
-      await env.WELCOME_EMAIL.send({
-        from: env.WELCOME_EMAIL_FROM, to: email, replyTo: 'info@owasp-oasis.org',
-        subject: WELCOME_EMAIL_SUBJECT, html: WELCOME_EMAIL_HTML, text: WELCOME_EMAIL_TEXT,
-      });
+      if (capture) {
+        await env.DB.prepare(`INSERT INTO email_outbox_capture
+          (environment, recipient, sender, subject, captured_at) VALUES (?, ?, ?, ?, ?)`)
+          .bind(environment, email, env.WELCOME_EMAIL_FROM ?? 'welcome@acceptance.invalid',
+            WELCOME_EMAIL_SUBJECT, timestamp).run();
+      } else {
+        await env.WELCOME_EMAIL!.send({
+          from: env.WELCOME_EMAIL_FROM!, to: email, replyTo: 'info@owasp-oasis.org',
+          subject: WELCOME_EMAIL_SUBJECT, html: WELCOME_EMAIL_HTML, text: WELCOME_EMAIL_TEXT,
+        });
+      }
     } catch (error) {
       const code = error && typeof error === 'object' && 'code' in error
         && typeof error.code === 'string' && /^E_[A-Z0-9_]+$/.test(error.code) ? error.code : 'unknown';

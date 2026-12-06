@@ -4,6 +4,7 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
+import { configureExternalUrls } from './externalUrls.js';
 import type { Env, ManualSyncJobKey, ManualSyncJobParams, OrphanCleanupActor } from './types.js';
 import { recordPrivilegedActionForActor } from './authorization.js';
 import { reconcileRemovedRepositories } from './cleanup.js';
@@ -220,6 +221,7 @@ export class ManualSyncJobWorkflow extends WorkflowEntrypoint<Env, ManualSyncJob
     event: WorkflowEvent<ManualSyncJobParams>,
     step: WorkflowStep,
   ): Promise<Record<string, number | boolean>> {
+    configureExternalUrls(this.env);
     return step.do(`run bounded ${event.payload.jobKey}`, {
       retries: { limit: RETRY_LIMIT, delay: '10 seconds', backoff: 'exponential' },
       timeout: '15 minutes',

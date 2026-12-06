@@ -15,6 +15,7 @@ import type { Env } from '../types.js';
 import { getSession } from './auth.js';
 import { checkRateLimit, jsonErr, jsonOk, secHeaders, validateCSRF } from '../security.js';
 import { STAR_REPOS } from '../starRepos.js';
+import { githubApi } from '../externalUrls.js';
 
 const GH_HEADERS = {
   Accept: 'application/vnd.github+json',
@@ -27,7 +28,7 @@ type StarState = { full_name: string; starred: boolean };
 type StarCheck = boolean | 'unauthorized' | null;
 
 async function isStarred(token: string, repo: string): Promise<StarCheck> {
-  const res = await fetch(`https://api.github.com/user/starred/${repo}`, {
+  const res = await fetch(`${githubApi()}/user/starred/${repo}`, {
     headers: { ...GH_HEADERS, Authorization: `Bearer ${token}` },
   });
   if (res.status === 204) return true;
@@ -86,7 +87,7 @@ export async function handleStarRepos(request: Request, env: Env): Promise<Respo
   const repos = await Promise.all(current.map(async (state): Promise<StarState> => {
     if (state.starred) return state;
     try {
-      const res = await fetch(`https://api.github.com/user/starred/${state.full_name}`, {
+      const res = await fetch(`${githubApi()}/user/starred/${state.full_name}`, {
         method: 'PUT',
         headers: { ...GH_HEADERS, Authorization: `Bearer ${token}`, 'Content-Length': '0' },
       });

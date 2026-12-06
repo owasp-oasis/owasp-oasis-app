@@ -22,6 +22,7 @@ import {
   OAUTH_STATE_COOKIE,
   GH_TOKEN_COOKIE,
 } from '../security.js';
+import { githubApi, githubWeb } from '../externalUrls.js';
 
 const SESSION_TTL_DAYS = 7;
 
@@ -76,7 +77,7 @@ export async function handleLogin(_request: Request, env: Env): Promise<Response
     scope:        'public_repo user:email',
     state,
   });
-  const githubUrl = `https://github.com/login/oauth/authorize?${params.toString()}`;
+  const githubUrl = `${githubWeb()}/login/oauth/authorize?${params.toString()}`;
 
   // Use a new Response so we can add Set-Cookie (redirect Response is immutable)
   const r = new Response(null, {
@@ -109,7 +110,7 @@ export async function handleCallback(request: Request, env: Env, ctx?: Execution
   // Exchange code for access token
   let accessToken: string;
   try {
-    const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
+    const tokenRes = await fetch(githubWeb('/login/oauth/access_token'), {
       method: 'POST',
       headers: {
         Accept:         'application/json',
@@ -135,7 +136,7 @@ export async function handleCallback(request: Request, env: Env, ctx?: Execution
   // Fetch GitHub user info
   let githubUserId: number, login: string, avatarUrl: string, email: string = '';
   try {
-    const userRes = await fetch('https://api.github.com/user', {
+    const userRes = await fetch(githubApi('/user'), {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept:        'application/vnd.github+json',
@@ -155,7 +156,7 @@ export async function handleCallback(request: Request, env: Env, ctx?: Execution
 
   // Fetch user emails to get primary verified email for mailing list registration
   try {
-    const emailRes = await fetch('https://api.github.com/user/emails', {
+    const emailRes = await fetch(githubApi('/user/emails'), {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept:        'application/vnd.github+json',

@@ -4,6 +4,8 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
+import { configureExternalUrls } from './externalUrls.js';
+import { canRunHubSpotSync } from './capabilities.js';
 import type { Env, HubSpotSyncParams, OrphanCleanupActor } from './types.js';
 import { recordPrivilegedActionForActor } from './authorization.js';
 import {
@@ -160,7 +162,7 @@ export async function startHubSpotSync(
   env: Env,
   trigger: 'scheduled' | 'manual',
 ): Promise<HubSpotDispatchResult> {
-  if (env.ENVIRONMENT !== 'production') {
+  if (!canRunHubSpotSync(env)) {
     return { started: false, jobRunId: null, workflowInstanceId: null, reason: 'not_production' };
   }
   if (!env.HUBSPOT_SYNC_WORKFLOW) {
@@ -197,6 +199,7 @@ export class HubSpotSyncWorkflow extends WorkflowEntrypoint<Env, HubSpotSyncPara
     event: WorkflowEvent<HubSpotSyncParams>,
     step: WorkflowStep,
   ): Promise<Record<string, number | boolean>> {
+    configureExternalUrls(this.env);
     return step.do('process bounded HubSpot contact chunk', {
       retries: { limit: RETRY_LIMIT, delay: '10 seconds', backoff: 'exponential' },
       timeout: '15 minutes',

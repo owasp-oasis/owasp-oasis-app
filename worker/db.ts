@@ -64,6 +64,7 @@ import { parseSeverity } from './severity.js';
 
 import type { ParticipantData, CommentData, ReactionData } from './types.js';
 import { isValidatorBot } from './github.js';
+import { githubApi } from './externalUrls.js';
 
 /* ─── SYNC STATE ─────────────────────────────────────────────── */
 export async function getSyncState(db: D1Database, key: string): Promise<string> {
@@ -515,7 +516,7 @@ export async function rebuildDuplicates(
           // Post a comment to GitHub
           const commentBody = `This PR has been classified as a duplicate of #${parent.id} which has been merged upstream. Closing as duplicate.`;
           await fetch(
-            `https://api.github.com/repos/owasp-oasis/${pr.repo_name}/issues/${pr.number}/comments`,
+            `${githubApi()}/repos/owasp-oasis/${pr.repo_name}/issues/${pr.number}/comments`,
             {
               method: 'POST',
               headers: {
@@ -530,7 +531,7 @@ export async function rebuildDuplicates(
 
           // Close the PR via GitHub API
           await fetch(
-            `https://api.github.com/repos/owasp-oasis/${pr.repo_name}/pulls/${pr.number}`,
+            `${githubApi()}/repos/owasp-oasis/${pr.repo_name}/pulls/${pr.number}`,
             {
               method: 'PATCH',
               headers: {
@@ -582,7 +583,7 @@ export async function closeOneResolvedDuplicate(
     'User-Agent': 'oasis-worker-sync/1.0',
   };
   const commentResponse = await fetch(
-    `https://api.github.com/repos/owasp-oasis/${pr.repo_name}/issues/${pr.number}/comments`,
+    `${githubApi()}/repos/owasp-oasis/${pr.repo_name}/issues/${pr.number}/comments`,
     {
       method: 'POST',
       headers,
@@ -593,7 +594,7 @@ export async function closeOneResolvedDuplicate(
   );
   if (!commentResponse.ok) throw new Error(`GitHub duplicate comment failed with HTTP ${commentResponse.status}`);
   const closeResponse = await fetch(
-    `https://api.github.com/repos/owasp-oasis/${pr.repo_name}/pulls/${pr.number}`,
+    `${githubApi()}/repos/owasp-oasis/${pr.repo_name}/pulls/${pr.number}`,
     { method: 'PATCH', headers, body: JSON.stringify({ state: 'closed' }) },
   );
   if (!closeResponse.ok) throw new Error(`GitHub duplicate close failed with HTTP ${closeResponse.status}`);

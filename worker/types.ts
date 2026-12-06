@@ -25,6 +25,13 @@ export interface Env {
   ORPHAN_CLEANUP_WORKFLOW?: Workflow<OrphanCleanupParams>;
   HUBSPOT_SYNC_WORKFLOW?: Workflow<HubSpotSyncParams>;
   MANUAL_SYNC_JOB_WORKFLOW?: Workflow<ManualSyncJobParams>;
+  // Isolated-environment controls. Ignored in production and preview; see
+  // worker/externalUrls.ts and worker/capabilities.ts.
+  GITHUB_API_BASE?: string;
+  GITHUB_WEB_BASE?: string;
+  HUBSPOT_API_BASE?: string;
+  RATE_LIMIT_MAX?: string;
+  ACCEPTANCE_CONTROL_TOKEN?: string;
 }
 
 export interface OrphanCleanupActor {

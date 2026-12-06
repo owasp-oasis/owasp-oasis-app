@@ -66,6 +66,16 @@ CREATE TABLE IF NOT EXISTS welcome_email_deliveries (
   PRIMARY KEY (email_hash, environment)
 );
 
+-- Acceptance-only capture of welcome emails (WELCOME_EMAIL_MODE=capture). Empty elsewhere.
+CREATE TABLE IF NOT EXISTS email_outbox_capture (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  environment TEXT NOT NULL,
+  recipient   TEXT NOT NULL,
+  sender      TEXT NOT NULL,
+  subject     TEXT NOT NULL,
+  captured_at TEXT NOT NULL
+);
+
 -- ── Leaderboard tables (preview/production D1 — apply via wrangler d1 execute) ──────────────
 -- These tables are populated by the GitHub sync cron and /leaderboard-refresh endpoint.
 -- Run each CREATE on a fresh DB; use ALTER TABLE for existing DBs.

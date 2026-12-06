@@ -3,6 +3,7 @@ import { jsonErr, jsonOk, validateCSRF } from '../security.js';
 import type { Env } from '../types.js';
 import { parseBody, vGitHub } from '../validation.js';
 import type { UserRole } from './auth.js';
+import { githubApi } from '../externalUrls.js';
 
 const PAGE_SIZE = 50;
 
@@ -45,7 +46,7 @@ async function resolveGitHubProfile(
 ): Promise<GitHubProfile | Response> {
   let response: Response;
   try {
-    response = await fetch(`https://api.github.com/users/${encodeURIComponent(login)}`, {
+    response = await fetch(`${githubApi()}/users/${encodeURIComponent(login)}`, {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         Accept: 'application/vnd.github+json',

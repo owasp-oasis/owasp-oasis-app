@@ -20,6 +20,7 @@ import { ghFetch, ghFetchAll, parseDecision, parseDetectionTool, ORG } from '../
 import type { GitHubReaction } from '../github.js';
 import { checkRateLimit, jsonOk, jsonErr, validateCSRF } from '../security.js';
 import { getSession } from './auth.js';
+import { githubApi } from '../externalUrls.js';
 
 /* ─── REACTION TYPES ──────────────────────────────────────────── */
 const VALID_REACTIONS = new Set(['+1', '-1', 'laugh', 'hooray', 'confused', 'heart', 'rocket', 'eyes']);
@@ -246,7 +247,7 @@ export async function handlePRCommentCreate(request: Request, env: Env, id: numb
   const commentsPath = `/repos/${ORG}/${pr.repo_name}/issues/${pr.number}/comments`;
   let ghRes: Response;
   try {
-    ghRes = await fetch(`https://api.github.com${commentsPath}`, {
+    ghRes = await fetch(`${githubApi()}${commentsPath}`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${session.github_token}`,
@@ -338,7 +339,7 @@ export async function handlePRReact(request: Request, env: Env, id: number): Pro
 
   // Use the user's OAuth token so the reaction appears as them
   const ghRes = await fetch(
-    `https://api.github.com${reactionsPath}`,
+    `${githubApi()}${reactionsPath}`,
     {
       method: 'POST',
       headers: {

@@ -1,3 +1,4 @@
+import { githubApi } from './externalUrls.js';
 /**
  * GitHub API client, comment/PR body parsers, and bot detection.
  */
@@ -88,7 +89,7 @@ export interface GitHubReaction {
 
 /* ─── HTTP CLIENT ────────────────────────────────────────────── */
 export async function ghFetch<T = unknown>(path: string, token: string): Promise<T> {
-  const res = await fetch(`https://api.github.com${path}`, {
+  const res = await fetch(`${githubApi()}${path}`, {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
@@ -223,7 +224,7 @@ export async function isHeadMergedUpstream(
 ): Promise<boolean> {
   try {
     const res = await fetch(
-      `https://api.github.com/repos/${upstreamOwner}/${upstreamRepo}/commits/${headSha}`,
+      `${githubApi()}/repos/${upstreamOwner}/${upstreamRepo}/commits/${headSha}`,
       {
         headers: {
           Authorization: `Bearer ${token}`,

@@ -2,8 +2,9 @@
 
 import type { Env } from './types.js';
 import { deliverWelcomeEmail } from './welcomeEmail.js';
+import { hubspotApi } from './externalUrls.js';
 
-const HUBSPOT_CONTACTS_URL = 'https://api.hubapi.com/crm/v3/objects/contacts';
+const hubspotContactsUrl = (): string => hubspotApi('/crm/v3/objects/contacts');
 const REQUEST_TIMEOUT_MS = 5_000;
 const CLAIM_TIMEOUT_MS = 10 * 60 * 1_000;
 const MAX_RETRY_DELAY_MS = 24 * 60 * 60 * 1_000;
@@ -194,7 +195,7 @@ async function patchExistingContact(
 ): Promise<void> {
   if (Object.keys(properties).length === 0) return;
   const status = await hubSpotRequest(
-    `${HUBSPOT_CONTACTS_URL}/${encodeURIComponent(email)}?idProperty=email`,
+    `${hubspotContactsUrl()}/${encodeURIComponent(email)}?idProperty=email`,
     { method: 'PATCH', headers: authHeaders(token), body: JSON.stringify({ properties }) },
     fetcher,
   );
@@ -212,7 +213,7 @@ export async function syncHubSpotContact(
   if (!email) throw new HubSpotSyncError('email_missing');
 
   const lookupStatus = await hubSpotRequest(
-    `${HUBSPOT_CONTACTS_URL}/${encodeURIComponent(email)}?idProperty=email`,
+    `${hubspotContactsUrl()}/${encodeURIComponent(email)}?idProperty=email`,
     { method: 'GET', headers: authHeaders(token) },
     fetcher,
   );
@@ -229,7 +230,7 @@ export async function syncHubSpotContact(
   if (lastname) createProperties.lastname = lastname;
 
   const createStatus = await hubSpotRequest(
-    HUBSPOT_CONTACTS_URL,
+    hubspotContactsUrl(),
     { method: 'POST', headers: authHeaders(token), body: JSON.stringify({ properties: createProperties }) },
     fetcher,
   );

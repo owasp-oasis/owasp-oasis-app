@@ -12,6 +12,7 @@ import { ghFetch, parseGitHubUrl, ORG } from '../github.js';
 import { getRequestPrincipal, roleAllows, recordPrivilegedAction } from '../authorization.js';
 import { jsonErr, jsonOk, validateCSRF } from '../security.js';
 import { isMissingSchemaObject } from '../schemaCompatibility.js';
+import { githubApi } from '../externalUrls.js';
 
 const DECISIONS = new Set(['changes_requested', 'accepted', 'declined']);
 const TRUST_MIN_CONTRIBUTORS = 10;
@@ -408,7 +409,7 @@ export async function handleSubmitUpstream(request: Request, env: Env, prId: num
     principal.session.github_user_id, principal.session.github_login, now, now,
   ).run();
 
-  const createResponse = await fetch(`https://api.github.com/repos/${upstream.owner}/${upstream.repo}/pulls`, {
+  const createResponse = await fetch(`${githubApi()}/repos/${upstream.owner}/${upstream.repo}/pulls`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${principal.session.github_token}`,

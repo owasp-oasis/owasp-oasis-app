@@ -4,6 +4,7 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
+import { configureExternalUrls } from './externalUrls.js';
 import type { OrphanCleanupActor, OrphanCleanupParams, Env } from './types.js';
 import { recordPrivilegedActionForActor } from './authorization.js';
 import {
@@ -14,6 +15,7 @@ import {
   recordSyncJobEvent,
   safeErrorSummary,
 } from './syncJobs.js';
+import { githubApi } from './externalUrls.js';
 
 export const ORPHAN_CLEANUP_CHUNK_SIZE = 40;
 const RETRY_LIMIT = 3;
@@ -176,7 +178,7 @@ export async function processOrphanCleanupChunk(
     let response: Response | null = null;
     try {
       response = await fetch(
-        `https://api.github.com/repos/owasp-oasis/${encodeURIComponent(item.repo_name)}/pulls/${item.number}`,
+        `${githubApi()}/repos/owasp-oasis/${encodeURIComponent(item.repo_name)}/pulls/${item.number}`,
         {
           headers: {
             Authorization: `Bearer ${env.GITHUB_TOKEN}`,
@@ -380,6 +382,7 @@ export class OrphanCleanupWorkflow extends WorkflowEntrypoint<Env, OrphanCleanup
     event: WorkflowEvent<OrphanCleanupParams>,
     step: WorkflowStep,
   ): Promise<Record<string, number | boolean>> {
+    configureExternalUrls(this.env);
     return step.do('process bounded orphan cleanup chunk', {
       retries: { limit: RETRY_LIMIT, delay: '10 seconds', backoff: 'exponential' },
       timeout: '15 minutes',

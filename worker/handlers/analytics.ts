@@ -6,6 +6,7 @@ import {
   type EngagementEventType,
 } from '../analytics.js';
 import { getRequestPrincipal, recordPrivilegedAction, roleAllows } from '../authorization.js';
+import { canCollectCloudflareAnalytics, canRecordFirstPartyAnalytics } from '../capabilities.js';
 import { jsonErr, jsonOk, validateCSRF } from '../security.js';
 import type { Env } from '../types.js';
 import { hashString, parseBody } from '../validation.js';
@@ -70,7 +71,7 @@ async function withinTelemetryRateLimit(request: Request, env: Env): Promise<boo
 
 export async function handleAnalyticsPageView(request: Request, env: Env): Promise<Response> {
   if (!validateCSRF(request)) return jsonErr('Invalid security token', 403, request);
-  if (env.ENVIRONMENT === 'preview') return jsonOk({ recorded: false }, request, { cache: 'no-store' });
+  if (!canRecordFirstPartyAnalytics(env)) return jsonOk({ recorded: false }, request, { cache: 'no-store' });
   if (!await withinTelemetryRateLimit(request, env)) return jsonErr('Analytics rate limit exceeded', 429, request);
   const parsed = await parseBody(request);
   if (!parsed.ok) return jsonErr(parsed.error, parsed.status ?? 400, request);
@@ -95,7 +96,7 @@ export async function handleAnalyticsPageView(request: Request, env: Env): Promi
 
 export async function handleAnalyticsEngagement(request: Request, env: Env): Promise<Response> {
   if (!validateCSRF(request)) return jsonErr('Invalid security token', 403, request);
-  if (env.ENVIRONMENT === 'preview') return jsonOk({ recorded: false }, request, { cache: 'no-store' });
+  if (!canRecordFirstPartyAnalytics(env)) return jsonOk({ recorded: false }, request, { cache: 'no-store' });
   const principal = await getRequestPrincipal(request, env);
   if (!principal.session) return jsonErr('Authentication required', 401, request);
   if (!await withinTelemetryRateLimit(request, env)) return jsonErr('Analytics rate limit exceeded', 429, request);
@@ -309,7 +310,7 @@ export async function handleAdminAnalytics(request: Request, env: Env): Promise<
       configuration: {
         environment: env.ENVIRONMENT,
         cloudflare_ready: Boolean(env.CLOUDFLARE_ANALYTICS_TOKEN && env.CLOUDFLARE_ZONE_ID),
-        first_party_collection: env.ENVIRONMENT !== 'preview',
+        first_party_collection: canRecordFirstPartyAnalytics(env),
         reads_shared_production_data: env.ENVIRONMENT === 'preview',
         detailed_retention_days: 400,
       },
@@ -357,7 +358,7 @@ export async function handleAdminAnalyticsCollect(request: Request, env: Env): P
   const authorization = await requireAdmin(request, env);
   if (authorization.error) return authorization.error;
   if (!validateCSRF(request)) return jsonErr('Invalid security token', 403, request);
-  if (env.ENVIRONMENT !== 'production') return jsonErr('Cloudflare analytics collection is production-only', 409, request);
+  if (!canCollectCloudflareAnalytics(env)) return jsonErr('Cloudflare analytics collection is production-only', 409, request);
   if (await analyticsJobIsActive(env, 'cloudflare_analytics')) {
     return jsonErr('Recent analytics collection is already running', 409, request);
   }
@@ -372,7 +373,7 @@ export async function handleAdminAnalyticsBackfill(request: Request, env: Env): 
   const authorization = await requireAdmin(request, env);
   if (authorization.error) return authorization.error;
   if (!validateCSRF(request)) return jsonErr('Invalid security token', 403, request);
-  if (env.ENVIRONMENT !== 'production') return jsonErr('Cloudflare analytics collection is production-only', 409, request);
+  if (!canCollectCloudflareAnalytics(env)) return jsonErr('Cloudflare analytics collection is production-only', 409, request);
   if (await analyticsJobIsActive(env, 'cloudflare_analytics_backfill')) {
     return jsonErr('Historical analytics backfill is already running', 409, request);
   }

@@ -86,6 +86,15 @@ CREATE TABLE IF NOT EXISTS welcome_email_deliveries (
   PRIMARY KEY (email_hash, environment)
 );
 
+CREATE TABLE IF NOT EXISTS email_outbox_capture (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  environment TEXT NOT NULL,
+  recipient   TEXT NOT NULL,
+  sender      TEXT NOT NULL,
+  subject     TEXT NOT NULL,
+  captured_at TEXT NOT NULL
+);
+
 -- Leaderboard tables
 CREATE TABLE IF NOT EXISTS repos (
   id              INTEGER PRIMARY KEY,
@@ -553,6 +562,7 @@ export async function cleanDB(env: Env): Promise<void> {
     'sync_pipeline_locks',
     'hubspot_sync_queue',
     'welcome_email_deliveries',
+    'email_outbox_capture',
     'user_votes',
     'validation_requests',
     'upstream_submissions',

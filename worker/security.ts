@@ -3,10 +3,10 @@
  */
 
 import type { Env } from './types.js';
+import { rateLimitMax } from './capabilities.js';
 
 /* ─── CONFIG ─────────────────────────────────────────────────── */
 const RATE_LIMIT_WINDOW_SEC = 60;
-const RATE_LIMIT_MAX        = 5;
 export const CSRF_COOKIE        = '__csrf';
 export const CSRF_HEADER        = 'x-csrf-token';
 export const SESSION_COOKIE     = '__session';
@@ -214,7 +214,7 @@ export async function checkRateLimit(env: Env, ip: string): Promise<{ allowed: b
   } catch {
     return { allowed: true };
   }
-  if (count >= RATE_LIMIT_MAX) return { allowed: false };
+  if (count >= rateLimitMax(env)) return { allowed: false };
   try {
     await env.RATE_KV.put(key, String(count + 1), { expirationTtl: RATE_LIMIT_WINDOW_SEC });
   } catch { /* non-fatal */ }

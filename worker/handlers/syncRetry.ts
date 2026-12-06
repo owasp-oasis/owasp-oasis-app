@@ -1,4 +1,5 @@
 import type { Env, ManualSyncJobKey, OrphanCleanupActor } from '../types.js';
+import { canRunSyncJobs } from '../capabilities.js';
 import { roleAllows, getRequestPrincipal, recordPrivilegedAction } from '../authorization.js';
 import { startCanonicalSync } from '../canonicalSync.js';
 import { failHubSpotSyncDispatch, initializeHubSpotSyncRun } from '../hubSpotSyncWorkflow.js';
@@ -98,7 +99,7 @@ export async function handleRetrySyncJob(
   if (!principal.session) return jsonErr('Authentication required', 401, request);
   if (!roleAllows(principal.role, 'admin')) return jsonErr('Admin role required', 403, request);
   if (!validateCSRF(request)) return jsonErr('Invalid security token', 403, request);
-  if (env.ENVIRONMENT !== 'production') return jsonErr('Sync job triggers are production-only', 409, request);
+  if (!canRunSyncJobs(env)) return jsonErr('Sync job triggers are production-only', 409, request);
   if (!TRIGGERABLE_JOB_KEYS.has(jobKey)) return jsonErr('This job is not currently runnable', 409, request);
 
   const pipeline = await requestedPipeline(request, jobKey);

@@ -1,4 +1,7 @@
 import { handleWorkspacePreferences } from './handlers/workspacePreferences.js';
+import { configureExternalUrls } from './externalUrls.js';
+import { ACCEPTANCE_PREFIX, handleAcceptanceControl } from './handlers/acceptanceControl.js';
+import { canCollectCloudflareAnalytics, canRunSyncJobs } from './capabilities.js';
 /**
  * OWASP OASIS — Cloudflare Worker entry point.
  * React SPA served via ASSETS binding; API routes handled by worker.
@@ -79,6 +82,7 @@ const ANALYTICS_CRON = '45 3 * * *';
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    configureExternalUrls(env);
     const url    = new URL(request.url);
     const method = request.method;
 
@@ -111,6 +115,12 @@ export default {
     }
 
     try {
+      /* ── Acceptance-only test controls (inert outside ENVIRONMENT=acceptance) ── */
+      if (url.pathname.startsWith(ACCEPTANCE_PREFIX)) {
+        const control = await handleAcceptanceControl(request, env);
+        if (control) return control;
+      }
+
       /* ── GET /api/csrf ─────────────────────────────────────────── */
       if (method === 'GET' && url.pathname === '/api/csrf') {
         const csrf = generateCSRF();
@@ -273,7 +283,7 @@ export default {
         * ──────────────────────────────────────────────────────────── */
        if (method === 'GET' && url.pathname === '/api/admin/run-cleanup') {
          if (!isAdminRequest(request, env)) return jsonErr('Unauthorised', 401, request);
-         if (env.ENVIRONMENT !== 'production') return jsonErr('Canonical cleanup is production-only.', 409, request);
+         if (!canRunSyncJobs(env)) return jsonErr('Canonical cleanup is production-only.', 409, request);
          if (!env.DB) return jsonErr('DB not available', 503, request);
          const repositories = await reconcileRemovedRepositories(env);
          return secHeaders(Response.json({ repositories, pull_requests: { deferred_to_canonical_sync: true } }), request);
@@ -288,7 +298,7 @@ export default {
 
        if (method === 'POST' && url.pathname === '/api/admin/sync/canonical/schedule') {
          if (!isAdminRequest(request, env)) return jsonErr('Unauthorised', 401, request);
-         if (env.ENVIRONMENT !== 'production') return jsonErr('Canonical scheduling is production-only.', 409, request);
+         if (!canRunSyncJobs(env)) return jsonErr('Canonical scheduling is production-only.', 409, request);
          let body: { enabled?: unknown };
          try {
            body = await request.json<{ enabled?: unknown }>();
@@ -381,7 +391,8 @@ export default {
 
   /* ── Scheduled jobs ─────────────────────────────────────────── */
   async scheduled(event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {
-    if (event.cron === ANALYTICS_CRON && env.ENVIRONMENT === 'production') {
+    configureExternalUrls(env);
+    if (event.cron === ANALYTICS_CRON && canCollectCloudflareAnalytics(env)) {
       const result = await runAnalyticsCollector(env, 'scheduled');
       console.log(JSON.stringify({ event: 'cloudflare_analytics_collection_complete', ...result }));
       return;
@@ -391,7 +402,7 @@ export default {
       console.log(JSON.stringify({ event: 'hubspot_sync_dispatched', ...dispatch }));
       return;
     }
-    if (event.cron !== '0 */4 * * *' || env.ENVIRONMENT !== 'production') {
+    if (event.cron !== '0 */4 * * *' || !canRunSyncJobs(env)) {
       console.warn(JSON.stringify({ event: 'unknown_cron_trigger', cron: event.cron }));
       return;
     }

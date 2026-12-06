@@ -1,3 +1,4 @@
+import { githubApi } from './externalUrls.js';
 /**
  * Input validation, sanitization, and body parsing utilities.
  */
@@ -57,7 +58,7 @@ export async function vGitHubAccount(val: unknown, token: string): Promise<Resul
 
   let response: Response;
   try {
-    response = await fetch(`https://api.github.com/users/${encodeURIComponent(syntax.val)}`, {
+    response = await fetch(`${githubApi()}/users/${encodeURIComponent(syntax.val)}`, {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         Accept: 'application/vnd.github+json',

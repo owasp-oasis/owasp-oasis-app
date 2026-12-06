@@ -1,4 +1,5 @@
 import type { Env } from './types.js';
+import { canRunSyncJobs } from './capabilities.js';
 
 export type SyncJobStatus =
   | 'queued'
@@ -462,7 +463,7 @@ async function getSyncStatusWithObservability(env: Env): Promise<Record<string, 
       category: definition.category,
       schedule: definition.schedule,
       critical_for_workspace: definition.criticalForWorkspace,
-      retryable: definition.retryable && env.ENVIRONMENT === 'production',
+      retryable: definition.retryable && canRunSyncJobs(env),
       status: runs[0]?.status ?? 'unknown',
       latest_run: runs[0] ? publicRun(runs[0]) : null,
       recent_runs: runs.map(publicRun),

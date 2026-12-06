@@ -5,6 +5,7 @@
 import type { Env } from '../types.js';
 import { validateCSRF, checkRateLimit, jsonOk, jsonErr } from '../security.js';
 import { parseBody, vGitHub } from '../validation.js';
+import { githubApi } from '../externalUrls.js';
 
 const CREDENTIAL_PATTERN = /(?:github_pat_|gh[pousr]_|AKIA)[A-Z0-9_]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/i;
 
@@ -21,7 +22,7 @@ export async function verifyGitHubReporter(
   token: string,
   fetcher: typeof fetch = fetch,
 ): Promise<ReporterLookupResult> {
-  const response = await fetcher(`https://api.github.com/users/${encodeURIComponent(username)}`, {
+  const response = await fetcher(`${githubApi()}/users/${encodeURIComponent(username)}`, {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
@@ -114,7 +115,7 @@ export async function handleFeedback(request: Request, env: Env): Promise<Respon
   const issueTitle    = `${severityLabel} Preview site feedback`;
   const issueBody = buildFeedbackIssueBody(severity, description, reporter);
 
-  const ghRes = await fetch('https://api.github.com/repos/owasp-oasis/owasp-oasis-app/issues', {
+  const ghRes = await fetch(githubApi('/repos/owasp-oasis/owasp-oasis-app/issues'), {
     method: 'POST',
     headers: {
       'Authorization':       `Bearer ${token}`,

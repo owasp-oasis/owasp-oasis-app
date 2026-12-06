@@ -4,6 +4,8 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
+import { configureExternalUrls } from './externalUrls.js';
+import { canRunSyncJobs } from './capabilities.js';
 import type { CanonicalSyncParams, Env, SyncResult } from './types.js';
 import { reconcileRemovedRepositories } from './cleanup.js';
 import {
@@ -215,7 +217,7 @@ export async function startCanonicalSync(
   env: Env,
   trigger: 'scheduled' | 'manual',
 ): Promise<CanonicalDispatchResult> {
-  if (env.ENVIRONMENT !== 'production') {
+  if (!canRunSyncJobs(env)) {
     return { started: false, pipelineRunId: null, workflowInstanceId: null, reason: 'not_production' };
   }
   if (!env.CANONICAL_SYNC_WORKFLOW) {
@@ -496,6 +498,7 @@ export class CanonicalSyncWorkflow extends WorkflowEntrypoint<Env, CanonicalSync
     event: WorkflowEvent<CanonicalSyncParams>,
     step: WorkflowStep,
   ): Promise<Record<string, number | boolean>> {
+    configureExternalUrls(this.env);
     const parent = await jobRunId(this.env.DB, event.payload.pipelineRunId, 'canonical_workspace_sync');
     if (!await isSyncJobActive(this.env.DB, parent)) return { done: true, cancelled: true };
     const today = nowIso().slice(0, 10);

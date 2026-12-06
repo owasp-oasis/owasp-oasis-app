@@ -27,6 +27,7 @@ import { getSession } from './auth.js';
 import { ORG } from '../github.js';
 import { syncTeamBadges } from '../teamBadges.js';
 import { recordSubmittedVote } from '../analytics.js';
+import { githubApi } from '../externalUrls.js';
 
 // Free text belongs outside GFM table cells so paragraphs, pipes, and code
 // blocks render in both GitHub and the Workspace comment viewer.
@@ -202,7 +203,7 @@ export async function handleVote(request: Request, env: Env): Promise<Response> 
   let commentId: number | null = null;
   try {
     const ghRes = await fetch(
-      `https://api.github.com/repos/${ORG}/${pr.repo_name}/issues/${pr.number}/comments`,
+      `${githubApi()}/repos/${ORG}/${pr.repo_name}/issues/${pr.number}/comments`,
       {
         method: 'POST',
         headers: {
