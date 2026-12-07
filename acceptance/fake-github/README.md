@@ -23,7 +23,7 @@ HUBSPOT_TOKEN=<FAKE_HUBSPOT_TOKEN>
 | Where | How |
 |---|---|
 | Local / CI runner | `FAKE_GITHUB_CONTROL_TOKEN=… FAKE_GITHUB_SERVER_TOKEN=… npm run fake-github` (port `FAKE_GITHUB_PORT`, default 4500). Prints `{"event":"fake_github_ready","origin":…}`. Or `startFakeGitHub()` from `node-server.mjs`. |
-| Cloudflare (cloud tier) | `worker.mjs` with a single Durable Object holding the state. Use `wrangler.acceptance-github.template.toml`; the acceptance lifecycle CLI fills in the name and secrets. It uses a Durable Object rather than KV, because KV's free-plan daily write limit would run out within a few test runs. |
+| Cloudflare (cloud tier) | `worker.mjs` with a single Durable Object holding the state. The lifecycle CLI (`acceptance/env`) generates its Wrangler config (`fakeGitHubWranglerConfig`) and sets its secrets. It uses a Durable Object rather than KV, because KV's free-plan daily write limit would run out within a few test runs. |
 | Tests | `npm run test:fake-github` (also part of `npm run check`). |
 
 When the Worker runs in Miniflare with an `outboundService` that forwards to this
