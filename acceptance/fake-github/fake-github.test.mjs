@@ -109,6 +109,14 @@ describe('reads', () => {
 });
 
 describe('OAuth', () => {
+  it('signs in as the fake_github_login cookie when there is no login_hint', async () => {
+    const { call } = make();
+    const authorize = await call('/login/oauth/authorize?client_id=client-id&redirect_uri=http%3A%2F%2Fapp.test%2Fcb&state=s', { token: null, headers: { cookie: 'other=1; fake_github_login=acc-moderator' } });
+    const code = new URL(authorize.headers.get('location')).searchParams.get('code');
+    const { access_token: token } = await (await call('/login/oauth/access_token', { method: 'POST', token: null, body: { client_id: 'client-id', client_secret: 'client-secret', code } })).json();
+    assert.equal((await (await call('/user', { token })).json()).login, 'acc-moderator');
+  });
+
   it('runs the authorize → access_token → /user round trip', async () => {
     const { call } = make();
     const authorize = await call('/login/oauth/authorize?client_id=client-id&redirect_uri=http%3A%2F%2Fapp.test%2Fapi%2Fauth%2Fcallback&state=abc&login_hint=acc-admin', { token: null });

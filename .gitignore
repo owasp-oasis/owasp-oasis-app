@@ -28,3 +28,7 @@ dist-worker/
 *.dump
 registrations.csv
 applications.csv
+
+# Playwright acceptance output
+playwright-report/
+test-results/

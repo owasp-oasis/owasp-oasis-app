@@ -65,8 +65,9 @@ request with an unknown bearer token gets 401; writes without a user token get 4
 
 OAuth:
 - `GET /login/oauth/authorize?…&login_hint=<login>` redirects straight back to
-  `redirect_uri` with `code` and `state`, signed in as `login_hint` (default
-  `acc-member`). There is no consent page. Tests add `login_hint` to the URL the app
+  `redirect_uri` with `code` and `state`, signed in as `login_hint`, else the login in a
+  `fake_github_login` cookie on the fake's origin (handy for browser tests), else
+  `acc-member`. There is no consent page. Tests add `login_hint` to the URL the app
   redirects to.
 - `POST /login/oauth/access_token` (JSON or form) returns a token for that user.
   Codes work once.

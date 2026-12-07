@@ -9,7 +9,7 @@
  * These routes only exist when ENVIRONMENT=acceptance, ACCEPTANCE_CONTROL_TOKEN is
  * set to at least 32 characters, and the request carries that token in the
  * X-Acceptance-Control-Token header. Otherwise the router behaves as if they were
- * never defined: callers get the ordinary 404. Production and preview therefore
+ * never defined: callers get the same response as any unknown path. Production and preview therefore
  * expose nothing, whatever variables they happen to hold.
  */
 import type { Env } from '../types.js';

@@ -111,7 +111,7 @@ export async function deliverWelcomeEmail(
     await env.DB.prepare(`UPDATE welcome_email_deliveries SET status = 'sent', sent_at = ?,
       last_error = NULL, updated_at = ? WHERE email_hash = ? AND environment = ?`)
       .bind(sentAt, timestamp, key, environment).run();
-    console.log(JSON.stringify({ event: 'welcome_email_sent' }));
+    console.log(JSON.stringify({ event: capture ? 'welcome_email_captured' : 'welcome_email_sent' }));
   }
   const tracking = await fetcher(contactUrl, {
     method: 'PATCH', headers, signal: AbortSignal.timeout(5_000),

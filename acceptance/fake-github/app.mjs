@@ -332,7 +332,10 @@ export function createFakeGitHub(options) {
       const clientId = url.searchParams.get('client_id');
       if (!redirectUri) return { response: json({ message: 'redirect_uri required' }, 400) };
       if (options.clientId && clientId !== options.clientId) return { response: json({ message: 'unknown client_id' }, 400) };
-      const login = url.searchParams.get('login_hint') ?? 'acc-member';
+      // Who is "signed in to GitHub": login_hint, else the fake_github_login cookie
+      // (set by browser tests on the fake's origin), else acc-member.
+      const cookieLogin = /(?:^|;\s*)fake_github_login=([^;]+)/.exec(request.headers.get('cookie') ?? '')?.[1];
+      const login = url.searchParams.get('login_hint') ?? (cookieLogin ? decodeURIComponent(cookieLogin) : 'acc-member');
       if (!state.users[login.toLowerCase()]) return { response: json({ message: `unknown login_hint ${login}` }, 400) };
       const code = crypto.randomUUID();
       state.oauthCodes[code] = { login, clientId, redirectUri };

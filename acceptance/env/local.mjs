@@ -29,7 +29,8 @@ export async function freePort(host = '127.0.0.1') {
 async function forward(request) {
   const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer();
   const response = await fetch(request.url, { method: request.method, headers: request.headers, body, redirect: 'manual' });
-  return new Response(await response.arrayBuffer(), { status: response.status, statusText: response.statusText, headers: response.headers });
+  const noBody = [101, 204, 205, 304].includes(response.status) || request.method === 'HEAD';
+  return new Response(noBody ? null : await response.arrayBuffer(), { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
 async function workerModules(distWorker) {
@@ -65,9 +66,14 @@ export async function startLocal({ root, id, port, githubPort = 0, host = '127.0
   const { workerOptions } = unstable_getMiniflareWorkerOptions(configPath);
 
   const blockedLog = resolve(envDir(root, id), 'outbound-blocked.jsonl');
+  const workerLog = resolve(envDir(root, id), 'worker.log');
   const distWorker = resolve(root, 'dist-worker');
   const mf = new Miniflare(convertV4MiniflareOptions({
     host, port: appPort,
+    // Worker console output goes to worker.log (kept as a CI artifact), not the terminal.
+    handleStructuredLogs: ({ timestamp, level, message }) => {
+      appendFileSync(workerLog, `${new Date(timestamp).toISOString()} ${level} ${message}\n`);
+    },
     name: names.worker,
     modules: await workerModules(distWorker),
     modulesRoot: distWorker,
@@ -103,6 +109,7 @@ export async function startLocal({ root, id, port, githubPort = 0, host = '127.0
     github_control_token: secrets.FAKE_GITHUB_CONTROL_TOKEN,
     admin_secret: secrets.ADMIN_SECRET,
     outbound_blocked_log: blockedLog,
+    worker_log: workerLog,
     resources: names,
   };
   const statePath = writeState(root, id, state);
