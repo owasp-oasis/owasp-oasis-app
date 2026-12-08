@@ -113,6 +113,26 @@ stop the run on the first problem:
 Cloudflare's Workers Free plan limits the number of D1 databases per account,
 so run cloud environments one at a time (a CI `concurrency` group).
 
+## CI
+
+[`.github/workflows/acceptance.yml`](../../.github/workflows/acceptance.yml) has
+four jobs:
+
+| Job | Runs on | What it does |
+|---|---|---|
+| Acceptance (local) | every PR into `preview` or `main`; manual | Builds, then runs the whole suite against the local tier. Meant to be a required check. |
+| Acceptance (cloud) | PRs from this repo's `preview` into `main`; nightly; manual | `acc:up --tier=cloud --label=gh<run>-<attempt>`, the whole suite with `ACC_STATE`, `wrangler tail` to an artifact, then `acc:down` under `if: always()`. Concurrency group `acceptance-cloud`, never cancelled mid-run. |
+| Acceptance janitor | nightly; manual | `acc:janitor --max-age-hours=6`. |
+| Report nightly failure | nightly, when cloud or janitor failed | Opens an issue, or comments on the open one. |
+
+The cloud and janitor jobs use the GitHub environment `acceptance`, which must
+hold `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Fork PRs never reach
+it. [`ci-outputs.mjs`](ci-outputs.mjs) turns `acc:up` output into step outputs
+(state path and Worker name only, never the secrets in the state file).
+
+Artifacts hold the Playwright report, traces and worker logs. `state.json` and
+the generated `*.secrets.json` files are never uploaded.
+
 ## Tests
 
 ```bash

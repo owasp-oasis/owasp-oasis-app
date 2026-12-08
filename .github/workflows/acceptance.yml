@@ -1,0 +1,226 @@
+name: Acceptance
+
+# Two tiers (see acceptance/env/README.md):
+#   local  - Miniflare + fake GitHub on the runner. Every PR into preview/main. Required check.
+#   cloud  - short-lived oasis-acc-* Cloudflare resources. PRs preview -> main, nightly, manual.
+# The cloud tier only ever creates, deploys to and deletes resources named oasis-acc-*;
+# acceptance/env/safety.mjs refuses anything that resolves to production or preview.
+# Its credentials live only in the GitHub environment "acceptance".
+
+on:
+  pull_request:
+    branches:
+      - main
+      - preview
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: Which tier to run
+        type: choice
+        options:
+          - cloud
+          - local
+          - both
+        default: cloud
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NODE_VERSION: '24'
+
+jobs:
+  local:
+    name: Acceptance (local)
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' && inputs.tier != 'cloud')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: acceptance-local-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build
+        run: npm run build
+
+      - name: Run acceptance suite (local tier)
+        # Global setup starts the local tier and stops it afterwards.
+        # ACC_KEEP_STATE keeps the environment folder so its logs can be uploaded.
+        env:
+          ACC_KEEP_STATE: '1'
+        run: npm run test:acceptance
+
+      - name: Upload report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-local-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: ignore
+          # Never upload state.json or *.secrets.json: they hold the run's generated secrets.
+          path: |
+            playwright-report/
+            test-results/
+            .wrangler/acceptance/*/worker.log
+            .wrangler/acceptance/*/server.log
+            .wrangler/acceptance/*/outbound-blocked.jsonl
+
+  cloud:
+    name: Acceptance (cloud)
+    # PRs only from this repository's preview branch: fork PRs never get the environment.
+    if: >-
+      (github.event_name == 'pull_request' &&
+        github.head_ref == 'preview' &&
+        github.base_ref == 'main' &&
+        github.event.pull_request.head.repo.full_name == github.repository) ||
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.tier != 'local')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: acceptance
+    # One cloud environment at a time (Workers Free D1 limit). Never cancel a run
+    # mid-way; a queued run waits for the current one to tear down.
+    concurrency:
+      group: acceptance-cloud
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Create cloud environment
+        id: up
+        # Builds, creates oasis-acc-gh<run>-* resources, deploys, bootstraps D1, waits for health.
+        env:
+          LABEL: gh${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          npm run --silent acc:up -- --tier=cloud --label="$LABEL" | tee "$RUNNER_TEMP/acc-up.out"
+          node acceptance/env/ci-outputs.mjs "$RUNNER_TEMP/acc-up.out" >> "$GITHUB_OUTPUT"
+
+      - name: Start log tail
+        if: steps.up.outcome == 'success'
+        continue-on-error: true
+        env:
+          WORKER: ${{ steps.up.outputs.worker }}
+        run: |
+          mkdir -p acceptance-logs
+          nohup npx wrangler tail "$WORKER" --format json > acceptance-logs/worker-tail.jsonl 2> acceptance-logs/worker-tail.err &
+          echo $! > "$RUNNER_TEMP/tail.pid"
+
+      - name: Run acceptance suite (cloud tier)
+        if: steps.up.outcome == 'success'
+        env:
+          ACC_STATE: ${{ steps.up.outputs.state }}
+        run: npm run test:acceptance
+
+      - name: Stop log tail
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/tail.pid" ]; then kill "$(cat "$RUNNER_TEMP/tail.pid")" 2>/dev/null || true; fi
+
+      - name: Destroy cloud environment
+        # Runs after failure and cancellation too. Deletes by name, so it also
+        # cleans up after a partly failed acc:up. The nightly janitor is the backstop.
+        if: always()
+        run: npm run acc:down
+
+      - name: Upload report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-cloud-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: ignore
+          path: |
+            playwright-report/
+            test-results/
+            acceptance-logs/
+
+  janitor:
+    name: Acceptance janitor
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.tier != 'local')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: acceptance
+    # Only deletes resources older than 6 hours, so it cannot hit a live run
+    # (cloud runs time out after 45 minutes). It stays out of the acceptance-cloud
+    # concurrency group so it never displaces a queued PR run.
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Delete stale oasis-acc-* resources
+        run: npm run acc:janitor -- --max-age-hours=6
+
+  report-nightly-failure:
+    name: Report nightly failure
+    needs: [cloud, janitor]
+    if: always() && github.event_name == 'schedule' && (needs.cloud.result == 'failure' || needs.janitor.result == 'failure')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CLOUD: ${{ needs.cloud.result }}
+          JANITOR: ${{ needs.janitor.result }}
+        run: |
+          title="Nightly acceptance run failed"
+          body="Nightly acceptance failed: cloud=$CLOUD, janitor=$JANITOR. Run: $RUN_URL"
+          existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
