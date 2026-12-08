@@ -21,6 +21,25 @@ npm run test:int
 npm run test:coverage
 ```
 
+## Acceptance tests
+
+The Vitest suite below tests the Worker with mocked GitHub. The acceptance suite
+in `acceptance/` runs the built app end to end with Playwright, in an isolated
+throwaway environment with a fake GitHub and HubSpot:
+
+```bash
+npm run build && npm run test:acceptance
+```
+
+CI runs it on every PR into `preview` or `main` (local tier), and on
+`preview` → `main` PRs and nightly against real short-lived Cloudflare resources
+(cloud tier). New features need an acceptance spec and bug fixes need a
+regression spec. See [`ACCEPTANCE.md`](ACCEPTANCE.md).
+
+`npm run check` also runs the acceptance tooling's own tests
+(`test:fake-github`, `test:acceptance-env`) and type-checks the specs
+(`typecheck:acceptance`), but not the Playwright suite itself.
+
 ## Architecture
 
 The test suite uses **Vitest** with **`@cloudflare/vitest-pool-workers`** to run tests inside the actual **workerd** runtime. This means:
@@ -187,7 +206,7 @@ The integration tests use `fetchMock` from `cloudflare:test` to mock all GitHub 
 
 1. **Unit tests** verify our parsing logic is correct (how we handle GitHub responses)
 2. **Integration tests** verify our handlers work end-to-end with mocked GitHub
-3. **E2E tests** (Playwright, planned for Phase 2) will test real GitHub integration
+3. **Acceptance tests** (Playwright, see [`ACCEPTANCE.md`](ACCEPTANCE.md)) run the whole app against a fake GitHub that implements OAuth, pagination, writes and failure injection
 
 ### Not covered by worker tests:
 - Real GitHub OAuth token generation/validation
@@ -272,12 +291,9 @@ This test would have failed before the fix (ALLOWED_METHODS didn't include PUT).
 
 ## Future Enhancements
 
-### Phase 2 (E2E Tests)
-Playwright tests covering critical user flows with real GitHub integration:
-- OAuth sign-in with real account
-- PR creation and voting
-- Leaderboard navigation
-- Onboarding modal
+### End-to-end tests
+Done: see [`ACCEPTANCE.md`](ACCEPTANCE.md). Contract tests against the real
+GitHub API (to catch format changes the fake would miss) are not covered yet.
 
 ### Frontend Tests
 Vitest + `@testing-library/react` for React components:

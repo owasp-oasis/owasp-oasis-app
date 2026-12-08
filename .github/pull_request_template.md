@@ -37,10 +37,21 @@ List exact commands and their results:
 
 ```text
 npm run check
+npm run build && npm run test:acceptance
 ```
 
 Describe manual, browser, API, migration, authorization, or preview checks. If
 anything could not be tested, include the failure and remaining risk.
+
+## Acceptance
+
+See `ACCEPTANCE.md`. Tick one:
+
+- [ ] Feature or behaviour change: added or updated these specs in
+      `acceptance/tests/`:
+- [ ] Bug fix: added `acceptance/tests/regressions/bug-<issue>.spec.ts`, which
+      fails without the fix and passes with it.
+- [ ] No acceptance spec, because:
 
 ## Visual evidence
 
@@ -67,6 +78,7 @@ and the safest rollback or forward-repair path.
 - [ ] The PR is focused and its commits are atomic and independently reversible.
 - [ ] Commit messages explain rationale, behavior, verification, and rollback scope.
 - [ ] I added or updated tests for changed behavior, or explained why none are needed.
+- [ ] Acceptance specs cover the change (or the Acceptance section says why not), and `npm run test:acceptance` passes.
 - [ ] I updated nearby docs and both the migration and `schema.sql` when applicable.
 - [ ] I did not commit generated build output, credentials, secrets, or private data.
 - [ ] I enforced protected behavior on the server, not only in the UI.

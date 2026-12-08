@@ -6,7 +6,8 @@ contributors remain accountable for all agent-produced work.
 ## Read before changing files
 
 1. Read [`CONTRIBUTING.md`](CONTRIBUTING.md).
-2. Read [`README.md`](README.md) and [`TESTING.md`](TESTING.md).
+2. Read [`README.md`](README.md), [`TESTING.md`](TESTING.md) and
+   [`ACCEPTANCE.md`](ACCEPTANCE.md).
 3. For role-protected behavior, read [`AUTHORIZATION.md`](AUTHORIZATION.md).
 4. For Cloudflare configuration, migrations, or operations, read
    [`DEPLOY.md`](DEPLOY.md).
@@ -42,10 +43,25 @@ explicitly requests that exact action.
 
 Do not treat access to a credential or tool as authorization to use it.
 
+For the acceptance environment: local-tier
+commands (`npm run test:acceptance`, `npm run acc:up` without `--tier=cloud`)
+are local and permitted. Cloud-tier commands (`--tier=cloud`, `acc:down` of a
+cloud environment, `acc:janitor`) create or delete real Cloudflare resources:
+run them only when a human explicitly asks. Never edit
+`acceptance/env/safety.mjs` to allow a production or preview name, id, route,
+binding or host, and never use the production or preview Workers, `oasis-db` or
+`RATE_KV` as a test environment.
+
 ## Verification
 
 - Add or update tests for behavior changes and regressions.
-- Run targeted tests during development and `npm run check` before handoff.
+- Add or update an acceptance spec for every user-visible feature, and a
+  `acceptance/tests/regressions/bug-<issue>.spec.ts` for every bug fix that
+  fails without the fix. Say in the PR when neither applies, and why.
+- If a change calls a GitHub or HubSpot route the fake does not serve, extend
+  `acceptance/fake-github/` with a test instead of weakening the sandbox guard.
+- Run targeted tests during development, then `npm run check` and
+  `npm run build && npm run test:acceptance` before handoff.
 - Exercise the affected runtime, browser, migration, authorization, or external
   boundary when a build alone cannot prove the behavior.
 - Report commands and results accurately. Preserve and explain failures and

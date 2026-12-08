@@ -15,7 +15,7 @@ Two separate Cloudflare Workers serve the two environments:
 
 Both workers share a single D1 database (`oasis-db`) and a single KV namespace (`RATE_KV`).
 
-Deployment is triggered automatically by **Cloudflare Git integration**. GitHub Actions runs validation only and has no Cloudflare deployment credentials.
+Deployment is triggered automatically by **Cloudflare Git integration**. GitHub Actions never deploys `owasp-oasis` or `owasp-oasis-app-preview` and holds no credentials for them. The one Cloudflare token in GitHub Actions belongs to the acceptance tier, which creates and deletes only short-lived `oasis-acc-*` resources (see [Acceptance environment](#acceptance-environment)).
 
 ### Branch-driven promotion
 
@@ -382,6 +382,67 @@ wrangler d1 execute oasis-db --remote \
 wrangler d1 execute oasis-db --remote --env production \
   --command="SELECT * FROM sync_pipeline_locks; SELECT key, value FROM sync_state WHERE key LIKE 'canonical_%'"
 ```
+
+---
+
+## Acceptance environment
+
+Acceptance tests never use `www` or `preview`: both share `oasis-db` and
+`RATE_KV`. Each run builds its own environment instead. How to run and write
+specs is in [ACCEPTANCE.md](./ACCEPTANCE.md); the lifecycle CLI is described in
+[acceptance/env/README.md](./acceptance/env/README.md).
+
+| Resource | Name | Lifetime |
+|---|---|---|
+| App Worker | `oasis-acc-<id>` on `workers.dev`, no routes, no crons | one CI run |
+| Fake GitHub/HubSpot Worker | `oasis-acc-<id>-github` | one CI run |
+| D1 | `oasis-acc-<id>`, built from `schema.sql` + all migrations + seed | one CI run |
+| KV | `oasis-acc-<id>` | one CI run |
+| Workflows | `oasis-acc-<id>-<workflow>` (4) | one CI run |
+
+The acceptance tier runs `wrangler d1 execute --remote` and `wrangler deploy`,
+but only with generated configs under `.wrangler/acceptance/` that name these
+resources. It never applies migrations to `oasis-db`. `acc:down` runs at the end
+of every CI job, and the nightly janitor deletes any `oasis-acc-*` resource
+older than 6 hours.
+
+### Maintainer setup (one time)
+
+1. **Choose the account.** Cloudflare API token permissions apply to a whole
+   account; they cannot be limited to Workers or databases by name. A token in
+   Account B could therefore modify production, and only the CLI's safety rails
+   (`acceptance/env/safety.mjs`) prevent it. A separate Cloudflare account for
+   acceptance removes that risk and keeps its D1 count apart from production's.
+2. **Create an API token** for that account with these Account permissions:
+   Workers Scripts Edit, Workers KV Storage Edit, D1 Edit and Workers Tail Read.
+   Confirm on the first manual run that Workflows can be created and deleted
+   with it. Add no zone permissions, and set an expiry date.
+3. **Create the GitHub environment `acceptance`** with the secrets
+   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Restrict its deployment
+   branches to `main` and `preview`. On the first `preview` → `main` PR, check
+   that the cloud job is allowed to use the environment, and adjust the rule
+   if GitHub refuses it.
+4. **Make the checks required.** Branch protection for `preview` and `main`:
+   require **Acceptance (local)**. For `main`, also require
+   **Acceptance (cloud)**.
+5. **Verify.** Run the **Acceptance** workflow manually with tier `cloud`. Then
+   confirm no `oasis-acc-*` Workers, D1 databases or KV namespaces remain, and
+   that `oasis-db`'s `d1_migrations` and row counts are unchanged.
+
+### Operations
+
+```bash
+# What the janitor would delete (needs the acceptance token in the environment)
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run acc:janitor -- --dry-run
+
+# Destroy one environment by id
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run acc:down -- --id=<id>
+```
+
+Only one cloud environment runs at a time (the `acceptance-cloud` concurrency
+group), which keeps within the Workers Free D1 and KV write limits. A failed
+nightly run opens a "Nightly acceptance run failed" issue. Rotate the token by
+replacing the environment secret; no Worker holds it.
 
 ---
 

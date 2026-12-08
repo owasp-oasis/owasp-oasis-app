@@ -65,8 +65,10 @@ Run the application locally:
 npm run dev
 ```
 
-See [`TESTING.md`](TESTING.md) for targeted tests and [`DEPLOY.md`](DEPLOY.md)
-for architecture and environment boundaries. Authorization-sensitive changes
+See [`TESTING.md`](TESTING.md) for targeted tests, [`ACCEPTANCE.md`](ACCEPTANCE.md)
+for the end-to-end acceptance suite (every feature adds a spec, every bug fix a
+regression spec), and [`DEPLOY.md`](DEPLOY.md) for architecture and environment
+boundaries. Authorization-sensitive changes
 must also follow [`AUTHORIZATION.md`](AUTHORIZATION.md).
 
 ## Branch and promotion workflow
