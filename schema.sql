@@ -532,6 +532,8 @@ CREATE TABLE IF NOT EXISTS verified_upstream_maintainers (
   github_permission TEXT NOT NULL CHECK (github_permission IN ('maintain', 'admin')),
   verified_at TEXT NOT NULL,
   removed_at TEXT,
+  removed_by_github_user_id INTEGER,
+  removed_by_login TEXT COLLATE NOCASE,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   FOREIGN KEY (oasis_repo_id) REFERENCES repos(id),

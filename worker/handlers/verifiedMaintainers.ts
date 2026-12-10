@@ -85,8 +85,17 @@ export async function handleVerifiedMaintainers(request: Request, env: Env): Pro
     return jsonErr('The GitHub account in this session could not be verified', 403, request);
   }
 
+  const blockedByRemoval = () => jsonErr(
+    'The OASIS Repo Security Steward removed you from this repository roster. Ask them to allow you to reconnect.', 403, request,
+  );
+  const removal = await env.DB.prepare(`
+    SELECT 1 AS blocked FROM verified_upstream_maintainers
+     WHERE oasis_repo_id = ? AND github_user_id = ? AND removed_at IS NOT NULL AND removed_by_github_user_id IS NOT NULL
+  `).bind(oasisRepo.id, principal.session.github_user_id).first<{ blocked: number }>();
+  if (removal) return blockedByRemoval();
+
   const now = new Date().toISOString();
-  await env.DB.prepare(`
+  const saved = await env.DB.prepare(`
     INSERT INTO verified_upstream_maintainers (
       oasis_repo_id, upstream_repo_github_id, upstream_full_name, github_user_id,
       github_login, github_name, github_permission, verified_at, removed_at, created_at, updated_at
@@ -100,10 +109,13 @@ export async function handleVerifiedMaintainers(request: Request, env: Env): Pro
       verified_at = excluded.verified_at,
       removed_at = NULL,
       updated_at = excluded.updated_at
+    WHERE verified_upstream_maintainers.removed_by_github_user_id IS NULL
   `).bind(
     oasisRepo.id, upstream.id, upstream.full_name, principal.session.github_user_id,
     principal.session.github_login, githubUser.name ?? null, permission, now, now, now,
   ).run();
+  // A Steward may have removed this registration after the check above.
+  if (!(saved.meta?.changes ?? 0)) return blockedByRemoval();
 
   await recordPrivilegedAction(env, principal, {
     action: 'maintainer.repository_connect', targetType: 'repository',

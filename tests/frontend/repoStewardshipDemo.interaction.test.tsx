@@ -41,6 +41,22 @@ describe('repository stewardship demo', () => {
     expect(screen.getByRole('status').textContent).toContain('Demo only; no changes were saved.')
   })
 
+  it('keeps a removed upstream maintainer listed for the Steward until reconnection is allowed', async () => {
+    const user = userEvent.setup()
+    renderDemo()
+    const row = screen.getByText('Pat Maintainer').closest('.pp-role-assignment')!
+    await user.click(within(row).getByRole('button', { name: 'Remove' }))
+    expect(screen.getByText(/They cannot reconnect until you allow it/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    const removed = await screen.findByText('Removed Upstream Maintainer')
+    const removedRow = removed.closest('.pp-role-assignment')!
+    expect(within(removedRow).getByText('Pat Maintainer')).toBeTruthy()
+    await user.click(within(removedRow).getByRole('button', { name: 'Allow reconnect' }))
+    await waitFor(() => expect(screen.queryByText('Removed Upstream Maintainer')).toBeNull())
+    expect(screen.queryByText('Pat Maintainer')).toBeNull()
+  })
+
   it('walks a request through review and appoints the applicant in demo state', async () => {
     const user = userEvent.setup()
     renderDemo()

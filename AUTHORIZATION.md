@@ -162,6 +162,10 @@ are display data and are re-verified against GitHub before a new assignment.
   assignments and remove a maintainer's OASIS registration.
 - Removing a registration does not revoke GitHub access. OASIS does not grant
   or remove GitHub repository permissions through the roster APIs.
+- A Steward's removal is recorded with who made it and blocks self
+  re-registration. The Steward, or an OASIS administrator, can allow the
+  maintainer to reconnect; the maintainer must then pass GitHub verification
+  again. Only the Steward and administrators see removed registrations.
 - A registered upstream maintainer may perform maintainer workflow actions
   only while their OAuth session still has Maintain or Admin permission on the
   configured upstream repository. The Worker checks the immutable GitHub repo

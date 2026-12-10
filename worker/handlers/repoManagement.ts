@@ -43,7 +43,9 @@ export async function handleRepoManagement(request: Request, env: Env, repoId: n
   const principal = await getRequestPrincipal(request, env);
 
   if (request.method === 'GET') {
-    const [steward, roles, maintainers, ownRequest, openRequest, pendingRequest] = await Promise.all([
+    const viewerIsSteward = await isRepoSteward(env, repoId, principal.session?.github_user_id ?? null);
+    const canSeeRemovals = viewerIsSteward || roleAllows(principal.role, 'admin');
+    const [steward, roles, maintainers, ownRequest, openRequest, pendingRequest, removedMaintainers] = await Promise.all([
       env.DB.prepare('SELECT github_user_id, github_login, github_name, assigned_at FROM repository_stewards WHERE oasis_repo_id = ?')
         .bind(repoId).first<Record<string, unknown>>(),
       env.DB.prepare(`SELECT id, github_user_id, github_login, github_name, role_name, role_description, created_at, updated_at
@@ -64,6 +66,12 @@ export async function handleRepoManagement(request: Request, env: Env, repoId: n
             FROM repository_stewardship_requests WHERE oasis_repo_id = ? AND status = 'pending' LIMIT 1`)
           .bind(repoId).first<Record<string, unknown>>()
         : Promise.resolve(null),
+      canSeeRemovals
+        ? env.DB.prepare(`SELECT github_user_id, github_login, github_name, removed_at, removed_by_login
+            FROM verified_upstream_maintainers
+           WHERE oasis_repo_id = ? AND removed_at IS NOT NULL AND removed_by_github_user_id IS NOT NULL
+           ORDER BY removed_at DESC`).bind(repoId).all<Record<string, unknown>>()
+        : Promise.resolve({ results: [] as Record<string, unknown>[] }),
     ]);
 
     return jsonOk({
@@ -71,11 +79,12 @@ export async function handleRepoManagement(request: Request, env: Env, repoId: n
       steward: steward ?? null,
       role_assignments: roles.results ?? [],
       maintainers: maintainers.results ?? [],
+      removed_maintainers: removedMaintainers.results ?? [],
       viewer: {
         github_user_id: principal.session?.github_user_id ?? null,
         github_login: principal.session?.github_login ?? null,
         is_admin: roleAllows(principal.role, 'admin'),
-        is_steward: await isRepoSteward(env, repoId, principal.session?.github_user_id ?? null),
+        is_steward: viewerIsSteward,
         request: ownRequest ?? null,
         open_request_exists: Boolean(openRequest),
         pending_request: pendingRequest ?? null,
@@ -287,13 +296,40 @@ export async function handleRepoRoleAssignment(request: Request, env: Env, repoI
 }
 
 export async function handleRemoveRegisteredMaintainer(request: Request, env: Env, repoId: number, githubUserId: number): Promise<Response> {
-  const access = await requireSteward(request, env, repoId);
-  if (access.response) return access.response;
+  const principal = await getRequestPrincipal(request, env);
+  if (!principal.session) return jsonErr('Sign in with GitHub to manage repo roles', 401, request);
   if (!validateCSRF(request)) return jsonErr('Invalid or missing security token', 403, request);
-  const result = await env.DB.prepare(`UPDATE verified_upstream_maintainers SET removed_at = ?, updated_at = ?
+  let body: { action?: unknown } = {};
+  try {
+    const text = await request.text();
+    if (text.trim()) body = JSON.parse(text) as { action?: unknown };
+  } catch { return jsonErr('Invalid JSON body', 400, request) }
+  const action = body?.action ?? 'remove';
+  if (action !== 'remove' && action !== 'allow_reconnect') return jsonErr('Action must be remove or allow_reconnect', 400, request);
+
+  const isSteward = await isRepoSteward(env, repoId, principal.session.github_user_id);
+  // Clearing a removal is also open to OASIS administrators, so a maintainer is
+  // not locked out permanently when the repository has no Steward.
+  if (!isSteward && !(action === 'allow_reconnect' && roleAllows(principal.role, 'admin'))) {
+    return jsonErr('The assigned OASIS Repo Security Steward is required', 403, request);
+  }
+  const now = new Date().toISOString();
+
+  if (action === 'allow_reconnect') {
+    const result = await env.DB.prepare(`UPDATE verified_upstream_maintainers
+      SET removed_by_github_user_id = NULL, removed_by_login = NULL, updated_at = ?
+      WHERE oasis_repo_id = ? AND github_user_id = ? AND removed_at IS NOT NULL AND removed_by_github_user_id IS NOT NULL`)
+      .bind(now, repoId, githubUserId).run();
+    if (!(result.meta?.changes ?? 0)) return jsonErr('Removed upstream maintainer not found', 404, request);
+    await recordPrivilegedAction(env, principal, { action: 'maintainer.repository_allow_reconnect', targetType: 'repository_user', targetId: `${repoId}:${githubUserId}`, outcome: 'succeeded' });
+    return jsonOk({ reconnect_allowed: true, github_access_changed: false }, request, { cache: 'no-store' });
+  }
+
+  const result = await env.DB.prepare(`UPDATE verified_upstream_maintainers
+    SET removed_at = ?, removed_by_github_user_id = ?, removed_by_login = ?, updated_at = ?
     WHERE oasis_repo_id = ? AND github_user_id = ? AND removed_at IS NULL`)
-    .bind(new Date().toISOString(), new Date().toISOString(), repoId, githubUserId).run();
+    .bind(now, principal.session.github_user_id, principal.session.github_login, now, repoId, githubUserId).run();
   if (!(result.meta?.changes ?? 0)) return jsonErr('Registered upstream maintainer not found', 404, request);
-  await recordPrivilegedAction(env, access.principal!, { action: 'maintainer.repository_remove', targetType: 'repository_user', targetId: `${repoId}:${githubUserId}`, outcome: 'succeeded' });
+  await recordPrivilegedAction(env, principal, { action: 'maintainer.repository_remove', targetType: 'repository_user', targetId: `${repoId}:${githubUserId}`, outcome: 'succeeded' });
   return jsonOk({ removed: true, github_access_changed: false }, request, { cache: 'no-store' });
 }

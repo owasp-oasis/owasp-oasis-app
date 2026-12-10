@@ -163,6 +163,66 @@ describe('repo stewardship and Repo Role management', () => {
     expect(registration?.removed_at).not.toBeNull();
   });
 
+  it('keeps a Steward removal in place until the Steward or an OASIS admin allows the maintainer to reconnect', async () => {
+    const repo = await insertTestRepo(env);
+    await env.DB.prepare("UPDATE repos SET upstream_url = 'https://github.com/upstream/project' WHERE id = ?").bind(repo.id).run();
+    const steward = await createTestSession(env, { github_user_id: 711, github_login: 'repo-steward' });
+    const maintainer = await createTestSession(env, { github_user_id: 712, github_login: 'upstream-maintainer', github_token: 'maintainer-token' });
+    const bystander = await createTestSession(env, { github_user_id: 713, github_login: 'bystander' });
+    const admin = await makeAdmin();
+    await env.DB.prepare(`INSERT INTO repository_stewards
+      (oasis_repo_id, github_user_id, github_login, assigned_by_github_user_id, assigned_by_login, assigned_at)
+      VALUES (?, 711, 'repo-steward', 800, 'oasis-admin', '2026-11-11T00:00:00Z')`).bind(repo.id).run();
+    await env.DB.prepare(`INSERT INTO verified_upstream_maintainers
+      (oasis_repo_id, upstream_repo_github_id, upstream_full_name, github_user_id, github_login, github_permission, verified_at, created_at, updated_at)
+      VALUES (?, 9911, 'upstream/project', 712, 'upstream-maintainer', 'maintain', '2026-11-11T00:00:00Z', '2026-11-11T00:00:00Z', '2026-11-11T00:00:00Z')`).bind(repo.id).run();
+    fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/repos/upstream/project')
+      .respondWith(new Response(JSON.stringify({ id: 9911, full_name: 'upstream/project', permissions: { maintain: true } }), { headers: { 'Content-Type': 'application/json' } }));
+    fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/user')
+      .respondWith(new Response(JSON.stringify({ id: 712, login: 'upstream-maintainer', name: 'Upstream Maintainer' }), { headers: { 'Content-Type': 'application/json' } }));
+    const reconnect = () => SELF.fetch(request('/api/maintainer/repositories', 'POST', maintainer, makeCsrf(), { oasis_repo_id: repo.id }));
+    const registration = () => env.DB.prepare(`SELECT removed_at, removed_by_github_user_id, removed_by_login
+      FROM verified_upstream_maintainers WHERE oasis_repo_id = ? AND github_user_id = 712`)
+      .bind(repo.id).first<{ removed_at: string | null; removed_by_github_user_id: number | null; removed_by_login: string | null }>();
+
+    expect((await SELF.fetch(request(`/api/workspace/repos/${repo.id}/maintainers/712`, 'POST', steward, makeCsrf(), { action: 'remove' }))).status).toBe(200);
+    expect(await registration()).toMatchObject({ removed_by_github_user_id: 711, removed_by_login: 'repo-steward' });
+
+    // Re-verifying GitHub access does not undo the Steward's removal.
+    const blocked = await reconnect();
+    expect(blocked.status).toBe(403);
+    expect((await registration())?.removed_at).not.toBeNull();
+
+    // Only the Steward sees removals, and only the Steward or an admin can lift one.
+    const stewardView = await (await SELF.fetch(request(`/api/workspace/repos/${repo.id}/management`, 'GET', steward))).json() as { maintainers: unknown[]; removed_maintainers: unknown[] };
+    expect(stewardView.maintainers).toEqual([]);
+    expect(stewardView.removed_maintainers).toMatchObject([{ github_user_id: 712, removed_by_login: 'repo-steward' }]);
+    const publicView = await (await SELF.fetch(request(`/api/workspace/repos/${repo.id}/management`, 'GET'))).json() as { removed_maintainers: unknown[] };
+    expect(publicView.removed_maintainers).toEqual([]);
+    expect((await SELF.fetch(request(`/api/workspace/repos/${repo.id}/maintainers/712`, 'POST', bystander, makeCsrf(), { action: 'allow_reconnect' }))).status).toBe(403);
+    expect((await SELF.fetch(request(`/api/workspace/repos/${repo.id}/maintainers/712`, 'POST', maintainer, makeCsrf(), { action: 'allow_reconnect' }))).status).toBe(403);
+
+    const allowed = await SELF.fetch(request(`/api/workspace/repos/${repo.id}/maintainers/712`, 'POST', admin, makeCsrf(), { action: 'allow_reconnect' }));
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toMatchObject({ reconnect_allowed: true, github_access_changed: false });
+    // Allowing reconnection does not restore the registration by itself.
+    expect(await registration()).toMatchObject({ removed_by_github_user_id: null });
+    expect((await registration())?.removed_at).not.toBeNull();
+
+    expect((await reconnect()).status).toBe(200);
+    expect(await registration()).toMatchObject({ removed_at: null, removed_by_github_user_id: null });
+  });
+
+  it('does not let an OASIS admin who is not the Steward remove a registered maintainer', async () => {
+    const repo = await insertTestRepo(env);
+    const admin = await makeAdmin();
+    await env.DB.prepare(`INSERT INTO verified_upstream_maintainers
+      (oasis_repo_id, upstream_repo_github_id, upstream_full_name, github_user_id, github_login, github_permission, verified_at, created_at, updated_at)
+      VALUES (?, 9911, 'upstream/project', 712, 'upstream-maintainer', 'maintain', '2026-11-11T00:00:00Z', '2026-11-11T00:00:00Z', '2026-11-11T00:00:00Z')`).bind(repo.id).run();
+    const response = await SELF.fetch(request(`/api/workspace/repos/${repo.id}/maintainers/712`, 'POST', admin, makeCsrf(), { action: 'remove' }));
+    expect(response.status).toBe(403);
+  });
+
   it('lets the appointed Steward resign and keeps role assignments as history', async () => {
     const repo = await insertTestRepo(env);
     const steward = await createTestSession(env, { github_user_id: 711, github_login: 'repo-steward' });

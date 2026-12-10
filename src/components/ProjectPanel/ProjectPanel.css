@@ -525,6 +525,8 @@
 .pp-role-assignment-tools > button:focus-visible,.pp-role-row-actions button:focus-visible { outline: 3px solid #b5dfeb; outline-offset: 2px; }
 .pp-role-assignment-list { display: flex; flex-direction: column; gap: 7px; }
 .pp-role-assignment { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px; border: 1px solid #e7edf0; border-radius: 8px; background: #fbfdfd; }
+.pp-role-assignment--removed { border-style: dashed; background: #f7f8f9; }
+.pp-role-assignment--removed .pp-role-icon { background: #eef1f3; color: #6b7c87; }
 .pp-role-icon { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border-radius: 8px; background: #e9f4f2; color: #168477; }
 .pp-role-name,.pp-role-person { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .pp-role-name { flex: 1; }
