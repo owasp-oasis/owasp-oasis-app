@@ -35,6 +35,7 @@ interface PR {
   id: number;
   number: number;
   title: string;
+  severity?: string | null;
   state: string;
   author: string | null;
   html_url: string;
@@ -75,6 +76,7 @@ interface Props {
   onClose: () => void;
   onNavigateToPRs?: (repoId: number) => void;
   myVotes: Map<number, Decision>;
+  onVoteSuccess: () => void;
 }
 
 /* ─── Skeleton shimmer (matching ContributorPanel) ─────────────── */
@@ -165,7 +167,7 @@ function LangBadge({ lang }: { lang: string | null }) {
 }
 
 /* ─── Main panel ─────────────────────────────────────────────── */
-export default function ProjectPanel({ repo, onClose, myVotes }: Props) {
+export default function ProjectPanel({ repo, onClose, myVotes, onVoteSuccess }: Props) {
   const [activeTab, setActiveTab] = useState<PanelTab>('overview');
   const [panelData, setPanelData] = useState<RepoDetailResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -251,6 +253,7 @@ export default function ProjectPanel({ repo, onClose, myVotes }: Props) {
             repo_name: selectedPR.repo_name,
             number: selectedPR.number,
             title: selectedPR.title,
+            severity: selectedPR.severity,
             state: selectedPR.state,
             html_url: selectedPR.html_url,
             consensus_accept: selectedPR.consensus_accept,
@@ -260,7 +263,7 @@ export default function ProjectPanel({ repo, onClose, myVotes }: Props) {
           myVotes={myVotes}
           onClose={() => setSelectedPR(null)}
           onVoteSuccess={() => {
-            // Refresh panel data after vote
+            onVoteSuccess();
             fetchData();
           }}
         />
