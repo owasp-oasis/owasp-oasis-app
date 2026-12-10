@@ -285,6 +285,8 @@ describe('maintainer and upstream workflow', () => {
 
     fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/repos/upstream/project')
       .respondWith(new Response(JSON.stringify({ id: 500, full_name: 'upstream/project', permissions: { maintain: true } }), { headers: { 'Content-Type': 'application/json' } }));
+    fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/user')
+      .respondWith(new Response(JSON.stringify({ id: 811, login: 'maintainer', name: 'Maintainer' }), { headers: { 'Content-Type': 'application/json' } }));
     const maintainer = await createTestSession(env, { github_user_id: 811, github_login: 'maintainer' });
     const response = await SELF.fetch(new Request('http://localhost/api/pr-panel/1001/validation-evidence', {
       headers: { Cookie: buildCookieHeader(maintainer.sessionCookie, maintainer.tokenCookie) },

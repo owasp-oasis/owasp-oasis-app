@@ -67,12 +67,36 @@ describe('verified upstream maintainer registration', () => {
       .respondWith(new Response(JSON.stringify({ id: 9911, full_name: 'upstream/project', permissions: { maintain: true } }), { headers: { 'Content-Type': 'application/json' } }));
     fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/repos/owasp-oasis/test-repo/pulls/1')
       .respondWith(new Response(JSON.stringify({ state: 'open', head: { sha: 'test-head-sha' } }), { headers: { 'Content-Type': 'application/json' } }));
+    // The maintainer has since renamed their GitHub account and display name.
+    fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/user')
+      .respondWith(new Response(JSON.stringify({ id: 711, login: 'renamed-maintainer', name: 'Renamed Maintainer' }), { headers: { 'Content-Type': 'application/json' } }));
 
     const denied = await SELF.fetch(post('/api/pr-panel/1001/maintainer-decision', member, csrf, { decision: 'accepted', reason: 'Ready for upstream review.' }));
     expect(denied.status).toBe(403);
     const accepted = await SELF.fetch(post('/api/pr-panel/1001/maintainer-decision', maintainer, csrf, { decision: 'accepted', reason: 'Ready for upstream review.' }));
     expect(accepted.status).toBe(200);
     expect((await accepted.json()).maintainer_decision.github_login).toBe('upstream-maintainer');
+    const refreshed = await env.DB.prepare('SELECT github_login, github_name FROM verified_upstream_maintainers WHERE github_user_id = 711')
+      .first<{ github_login: string; github_name: string | null }>();
+    expect(refreshed).toEqual({ github_login: 'renamed-maintainer', github_name: 'Renamed Maintainer' });
+  });
+
+  it('denies a maintainer whose GitHub token belongs to a different account than the session', async () => {
+    const repo = await insertTestRepo(env);
+    await env.DB.prepare("UPDATE repos SET upstream_url = 'https://github.com/upstream/project' WHERE id = ?").bind(repo.id).run();
+    await insertTestPR(env, { repo_name: repo.name, repo_id: repo.id });
+    await env.DB.prepare("UPDATE pull_requests SET head_sha = 'test-head-sha' WHERE id = 1001").run();
+    await env.DB.prepare(`INSERT INTO verified_upstream_maintainers
+      (oasis_repo_id, upstream_repo_github_id, upstream_full_name, github_user_id, github_login, github_permission, verified_at, created_at, updated_at)
+      VALUES (?, 9911, 'upstream/project', 711, 'upstream-maintainer', 'maintain', '2026-11-11T00:00:00.000Z', '2026-11-11T00:00:00.000Z', '2026-11-11T00:00:00.000Z')`).bind(repo.id).run();
+    const maintainer = await createTestSession(env, { github_user_id: 711, github_login: 'upstream-maintainer' });
+    fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/repos/upstream/project')
+      .respondWith(new Response(JSON.stringify({ id: 9911, full_name: 'upstream/project', permissions: { maintain: true } }), { headers: { 'Content-Type': 'application/json' } }));
+    fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/user')
+      .respondWith(new Response(JSON.stringify({ id: 999, login: 'someone-else' }), { headers: { 'Content-Type': 'application/json' } }));
+
+    const denied = await SELF.fetch(post('/api/pr-panel/1001/maintainer-decision', maintainer, makeCsrf(), { decision: 'accepted', reason: 'Ready for upstream review.' }));
+    expect(denied.status).toBe(403);
   });
 
   it('denies a maintainer whose registration was verified against a different upstream than the fork now uses', async () => {

@@ -159,16 +159,18 @@ async function canManagePR(
   const { owner, repo } = registration.upstream;
 
   try {
-    const upstream = await ghFetch<GitHubUpstreamRepo & { id: number; permissions?: { maintain?: boolean; admin?: boolean } }>(
-      `/repos/${owner}/${repo}`, token,
-    );
+    const [upstream, githubUser] = await Promise.all([
+      ghFetch<GitHubUpstreamRepo & { id: number; permissions?: { maintain?: boolean; admin?: boolean } }>(`/repos/${owner}/${repo}`, token),
+      ghFetch<{ id: number; login: string; name?: string | null }>('/user', token),
+    ]);
     const permission = upstream.permissions?.admin ? 'admin' : upstream.permissions?.maintain ? 'maintain' : null;
     if (upstream.id !== registration.upstream_repo_github_id || !permission) return false;
+    if (githubUser.id !== githubUserId || !githubUser.login) return false;
     const now = new Date().toISOString();
     await env.DB.prepare(`UPDATE verified_upstream_maintainers
-       SET github_permission = ?, github_login = ?, verified_at = ?, updated_at = ?
+       SET github_permission = ?, github_login = ?, github_name = ?, verified_at = ?, updated_at = ?
      WHERE oasis_repo_id = ? AND github_user_id = ? AND removed_at IS NULL`).bind(
-      permission, principal.session!.github_login, now, now, registration.repo_id, githubUserId,
+      permission, githubUser.login, githubUser.name ?? null, now, now, registration.repo_id, githubUserId,
     ).run();
     return true;
   } catch {
