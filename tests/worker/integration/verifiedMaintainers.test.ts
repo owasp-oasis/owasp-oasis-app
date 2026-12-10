@@ -74,4 +74,24 @@ describe('verified upstream maintainer registration', () => {
     expect(accepted.status).toBe(200);
     expect((await accepted.json()).maintainer_decision.github_login).toBe('upstream-maintainer');
   });
+
+  it('denies a maintainer whose registration was verified against a different upstream than the fork now uses', async () => {
+    const repo = await insertTestRepo(env);
+    await env.DB.prepare("UPDATE repos SET upstream_url = 'https://github.com/upstream/project' WHERE id = ?").bind(repo.id).run();
+    await insertTestPR(env, { repo_name: repo.name, repo_id: repo.id });
+    await env.DB.prepare("UPDATE pull_requests SET head_sha = 'test-head-sha' WHERE id = 1001").run();
+    await env.DB.prepare(`INSERT INTO verified_upstream_maintainers
+      (oasis_repo_id, upstream_repo_github_id, upstream_full_name, github_user_id, github_login, github_permission, verified_at, created_at, updated_at)
+      VALUES (?, 9911, 'upstream/project', 711, 'upstream-maintainer', 'maintain', '2026-11-11T00:00:00.000Z', '2026-11-11T00:00:00.000Z', '2026-11-11T00:00:00.000Z')`).bind(repo.id).run();
+    // The fork is repointed after the maintainer registered.
+    await env.DB.prepare("UPDATE repos SET upstream_url = 'https://github.com/other/project' WHERE id = ?").bind(repo.id).run();
+    const maintainer = await createTestSession(env, { github_user_id: 711, github_login: 'upstream-maintainer' });
+    fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/repos/other/project')
+      .respondWith(new Response(JSON.stringify({ id: 9911, full_name: 'other/project', permissions: { maintain: true } }), { headers: { 'Content-Type': 'application/json' } }));
+
+    const denied = await SELF.fetch(post('/api/pr-panel/1001/maintainer-decision', maintainer, makeCsrf(), { decision: 'accepted', reason: 'Ready for upstream review.' }));
+    expect(denied.status).toBe(403);
+    const decisions = await env.DB.prepare('SELECT COUNT(*) AS count FROM maintainer_decisions').first<{ count: number }>();
+    expect(decisions?.count).toBe(0);
+  });
 });

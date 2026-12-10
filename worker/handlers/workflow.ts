@@ -121,26 +121,28 @@ async function getPR(env: Env, prId: number): Promise<PRWorkflowRow | null> {
   `).bind(prId).first<PRWorkflowRow>();
 }
 
-async function hasMaintainerCapability(
+/**
+ * The caller's active registration for the PR's OASIS fork, provided it was
+ * verified against the upstream repository the fork is currently configured for.
+ */
+async function findMaintainerRegistration(
   env: Env,
   prId: number,
-  githubUserId: number | null,
-): Promise<boolean> {
-  if (!githubUserId) return false;
-  const target = await env.DB.prepare(`
-    SELECT p.repo_id, r.upstream_url
-      FROM pull_requests p JOIN repos r ON r.id = p.repo_id
+  githubUserId: number,
+): Promise<{ repo_id: number; upstream_repo_github_id: number; upstream: { owner: string; repo: string } } | null> {
+  const row = await env.DB.prepare(`
+    SELECT p.repo_id, r.upstream_url, vm.upstream_full_name, vm.upstream_repo_github_id
+      FROM pull_requests p
+      JOIN repos r ON r.id = p.repo_id
+      JOIN verified_upstream_maintainers vm
+        ON vm.oasis_repo_id = p.repo_id AND vm.github_user_id = ? AND vm.removed_at IS NULL
      WHERE p.id = ? AND p.deleted = 0
-  `).bind(prId).first<{ repo_id: number; upstream_url: string | null }>();
-  const targetUpstream = target?.upstream_url ? parseGitHubUrl(target.upstream_url) : null;
-  if (!target || !targetUpstream) return false;
-  const registration = await env.DB.prepare(`
-    SELECT upstream_full_name FROM verified_upstream_maintainers
-     WHERE oasis_repo_id = ? AND github_user_id = ? AND removed_at IS NULL
      LIMIT 1
-  `).bind(target.repo_id, githubUserId).first<{ upstream_full_name: string }>();
-  return Boolean(registration &&
-    registration.upstream_full_name.toLowerCase() === `${targetUpstream.owner}/${targetUpstream.repo}`.toLowerCase());
+  `).bind(githubUserId, prId).first<{ repo_id: number; upstream_url: string | null; upstream_full_name: string; upstream_repo_github_id: number }>();
+  const upstream = row?.upstream_url ? parseGitHubUrl(row.upstream_url) : null;
+  if (!row || !upstream) return null;
+  if (row.upstream_full_name.toLowerCase() !== `${upstream.owner}/${upstream.repo}`.toLowerCase()) return null;
+  return { repo_id: row.repo_id, upstream_repo_github_id: row.upstream_repo_github_id, upstream };
 }
 
 async function canManagePR(
@@ -151,28 +153,22 @@ async function canManagePR(
   if (roleAllows(principal.role, 'admin')) return true;
   const githubUserId = principal.session?.github_user_id;
   const token = principal.session?.github_token;
-  const parsed = pr.upstream_url ? parseGitHubUrl(pr.upstream_url) : null;
-  if (!githubUserId || !token || !parsed || !await hasMaintainerCapability(env, pr.id, githubUserId)) return false;
-
-  const registration = await env.DB.prepare(`
-    SELECT upstream_repo_github_id FROM verified_upstream_maintainers
-     WHERE oasis_repo_id = (SELECT repo_id FROM pull_requests WHERE id = ?)
-       AND github_user_id = ? AND removed_at IS NULL
-     LIMIT 1
-  `).bind(pr.id, githubUserId).first<{ upstream_repo_github_id: number }>();
+  if (!githubUserId || !token) return false;
+  const registration = await findMaintainerRegistration(env, pr.id, githubUserId);
   if (!registration) return false;
+  const { owner, repo } = registration.upstream;
 
   try {
     const upstream = await ghFetch<GitHubUpstreamRepo & { id: number; permissions?: { maintain?: boolean; admin?: boolean } }>(
-      `/repos/${parsed.owner}/${parsed.repo}`, token,
+      `/repos/${owner}/${repo}`, token,
     );
     const permission = upstream.permissions?.admin ? 'admin' : upstream.permissions?.maintain ? 'maintain' : null;
     if (upstream.id !== registration.upstream_repo_github_id || !permission) return false;
+    const now = new Date().toISOString();
     await env.DB.prepare(`UPDATE verified_upstream_maintainers
        SET github_permission = ?, github_login = ?, verified_at = ?, updated_at = ?
-     WHERE oasis_repo_id = (SELECT repo_id FROM pull_requests WHERE id = ?)
-       AND github_user_id = ? AND removed_at IS NULL`).bind(
-      permission, principal.session!.github_login, new Date().toISOString(), new Date().toISOString(), pr.id, githubUserId,
+     WHERE oasis_repo_id = ? AND github_user_id = ? AND removed_at IS NULL`).bind(
+      permission, principal.session!.github_login, now, now, registration.repo_id, githubUserId,
     ).run();
     return true;
   } catch {
