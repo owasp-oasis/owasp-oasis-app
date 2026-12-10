@@ -6,6 +6,7 @@ import PRsTab from './workspace/PRsTab'
 import ContributorsTab from './workspace/ContributorsTab'
 import MaintainersTab from './workspace/MaintainersTab'
 import MaintainerWorkspaceMockup from './workspace/MaintainerWorkspaceMockup'
+import { demoModesAllowed } from '../lib/demoModes'
 import MaintainerWorkspace from './workspace/MaintainerWorkspace'
 import ToolsTab from './workspace/ToolsTab'
 import TeamsTab from './workspace/TeamsTab'
@@ -19,8 +20,9 @@ const endpoints: Record<WorkspaceTab, string | null> = { queue: '/api/workspace/
 export default function Workspace({ activeTab }: { activeTab: WorkspaceTab }) {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const stewardshipMockup = activeTab === 'projects' && searchParams.get('stewardshipMockup') === '1'
-  const maintainerDemo = activeTab === 'maintainer-workspace' && searchParams.get('demo') === '1'
+  const demosAllowed = demoModesAllowed()
+  const stewardshipMockup = demosAllowed && activeTab === 'projects' && searchParams.get('stewardshipMockup') === '1'
+  const maintainerDemo = demosAllowed && activeTab === 'maintainer-workspace' && searchParams.get('demo') === '1'
   const { user } = useAuth()
   const { data, loading, error, retry } = useWorkspaceData<any>(endpoints[activeTab], activeTab === 'teams' ? { teams: [] } : [])
   const votes = useWorkspaceData<{ votes?: { pr_id: number; decision: Decision }[] }>(user && activeTab === 'queue' ? '/api/votes/mine' : null, {})
