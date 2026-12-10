@@ -213,6 +213,13 @@ describe('repo stewardship and Repo Role management', () => {
     expect(await registration()).toMatchObject({ removed_at: null, removed_by_github_user_id: null });
   });
 
+  it('returns 404 when ending stewardship on a repository that does not exist', async () => {
+    const admin = await makeAdmin();
+    const response = await SELF.fetch(request('/api/workspace/repos/999999/steward', 'POST', admin, makeCsrf(), { action: 'remove' }));
+    expect(response.status).toBe(404);
+    expect(((await response.json()) as { error?: string }).error).toContain('repository not found');
+  });
+
   it('does not let an OASIS admin who is not the Steward remove a registered maintainer', async () => {
     const repo = await insertTestRepo(env);
     const admin = await makeAdmin();

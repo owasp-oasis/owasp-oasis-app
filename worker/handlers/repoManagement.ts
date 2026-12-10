@@ -183,6 +183,7 @@ export async function handleEndRepoStewardship(request: Request, env: Env, repoI
   const principal = await getRequestPrincipal(request, env);
   if (!principal.session) return jsonErr('Sign in to end repo stewardship', 401, request);
   if (!validateCSRF(request)) return jsonErr('Invalid or missing security token', 403, request);
+  if (!await repoExists(env, repoId)) return jsonErr('OASIS repository not found', 404, request);
   const steward = await env.DB.prepare('SELECT github_user_id FROM repository_stewards WHERE oasis_repo_id = ?')
     .bind(repoId).first<{ github_user_id: number }>();
   if (!steward) return jsonErr('No OASIS Repo Security Steward is assigned', 404, request);
