@@ -127,6 +127,10 @@ parallel implementations.
 
 - Add a forward migration in `migrations/` and update `schema.sql` so fresh
   databases and upgraded databases converge on the same schema.
+- Follow [`migrations/README.md`](migrations/README.md) to choose a migration
+  number that no other branch uses. Never rename, edit, or delete a migration
+  that has been applied anywhere: preview and production share one database, and
+  a renamed file runs again. `npm run check` rejects new reused numbers.
 - Prefer additive, retry-safe migrations and code that tolerates a staged
   rollout when practical.
 - Test the migration locally and document its rollback or forward-repair plan.
@@ -255,6 +259,11 @@ timing.
 AI assistance is welcome, but the human contributor remains responsible for
 the entire submission. Give the agent this repository's [`AGENTS.md`](AGENTS.md)
 and relevant project documentation as its operating contract.
+
+New contributors can set their agent up with
+[`docs/agent-onboarding-prompt.md`](docs/agent-onboarding-prompt.md). The
+agent reads the project, checks your local setup, and writes a memory file for
+later sessions.
 
 Before submitting AI-assisted work:
 

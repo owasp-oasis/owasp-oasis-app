@@ -1293,3 +1293,7 @@ details[open] > .prp-md-summary::before {
 .prp-v3 :is(button,a,input,textarea,select):focus-visible{outline:3px solid var(--focus-ring);outline-offset:3px}
 @media(max-width:767px){.prp-v3.prp-panel--inline{scroll-margin-top:calc(64px + var(--banner-height,0px) + 12px)}.prp-v3 .prp-vote-bar{display:flex;overflow-x:auto}.prp-v3 .prp-vote-label,.prp-v3 .prp-vote-btn{flex:0 0 auto}.prp-v3 .prp-vote-btn,.prp-v3 .prp-tab,.prp-v3 .prp-close{min-height:44px}.prp-v3 .prp-header{padding:14px}.prp-v3 .prp-body{padding:14px}.prp-v3 .prp-fix-title{font-size:18px}}
 @media(prefers-reduced-motion:reduce){.prp-v3,.prp-v3 *{animation:none!important;transition:none!important}}
+
+/* Report paths and identifiers must wrap inside the summary panel. */
+.prp-summary-markdown { min-width:0; overflow-wrap:anywhere; }
+.prp-summary-markdown code { white-space:pre-wrap; overflow-wrap:anywhere; }
