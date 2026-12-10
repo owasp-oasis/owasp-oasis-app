@@ -1,0 +1,57 @@
+# Local secrets for `npm run dev` (Wrangler loads .dev.vars automatically).
+#
+#   cp .dev.vars.example .dev.vars
+#
+# .dev.vars is git-ignored. Never commit it, paste it into an issue or PR, or
+# give it to an AI assistant. Every value below is one you create yourself for
+# local development. Do not copy production or preview secrets here.
+#
+# The variable list mirrors the Env interface in worker/types.ts. Bindings
+# (DB, RATE_KV, ASSETS, workflows, WELCOME_EMAIL) come from wrangler.toml and
+# do not belong in this file.
+
+# ── Required ─────────────────────────────────────────────────────────────
+
+# Overrides the "preview" value in wrangler.toml. `npm run dev` also passes
+# this on the command line; keeping it here makes plain `wrangler dev` safe.
+ENVIRONMENT=development
+
+# Without this override, local sign-in redirects to the preview site's
+# callback. It must match the callback URL of your OAuth App below.
+OAUTH_CALLBACK_URL=http://localhost:8787/api/auth/callback
+
+# Your own GitHub OAuth App for local sign-in:
+# https://github.com/settings/developers → New OAuth App
+#   Homepage URL:              http://localhost:8787
+#   Authorization callback URL: http://localhost:8787/api/auth/callback
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+
+# Your own GitHub token, used to read public repository, PR and comment data
+# during sync and in the PR panel. A fine-grained token with public-repository
+# read-only access is enough: https://github.com/settings/personal-access-tokens
+GITHUB_TOKEN=
+
+# Random local values. Generate each one with:  openssl rand -hex 32
+# TOKEN_ENCRYPTION_KEY encrypts the GitHub OAuth token cookie (sign-in fails
+# without it). ADMIN_SECRET guards operator-only API calls; it is not browser
+# authorization (see AUTHORIZATION.md).
+TOKEN_ENCRYPTION_KEY=
+ADMIN_SECRET=
+
+# ── Optional integrations (leave unset for normal local work) ────────────
+
+# HubSpot contact sync. The sync Workflow is production-only, so these are
+# rarely needed locally. See DEPLOY.md before setting them.
+# HUBSPOT_TOKEN=
+# HUBSPOT_PROPERTY_MAP=
+
+# Admin analytics collection from Cloudflare. Collection is scheduled in
+# production only; set both to exercise /admin/analytics against a test zone.
+# CLOUDFLARE_ANALYTICS_TOKEN=
+# CLOUDFLARE_ZONE_ID=
+
+# Welcome email. wrangler.toml defaults to "off" outside production. "test"
+# sends only to WELCOME_EMAIL_TEST_RECIPIENT; "live" only sends in production.
+# WELCOME_EMAIL_MODE=off
+# WELCOME_EMAIL_TEST_RECIPIENT=

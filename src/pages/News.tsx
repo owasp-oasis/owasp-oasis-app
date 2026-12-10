@@ -13,8 +13,8 @@ interface Article {
   actionLabel?: string
   secondaryHref?: string
   secondaryLabel?: string
-  deadline?: string
   featured?: boolean
+  showActions?: boolean
 }
 
 interface Event {
@@ -36,18 +36,25 @@ interface Event {
 
 const articles: Article[] = [
   {
+    slug: '1000-members',
+    category: 'Press Release',
+    categoryClass: 'badge-blue',
+    date: 'November 5, 2026',
+    title: 'OWASP OASIS Welcomes 1000 New Members to Community, Launches Grassroots Movement to Secure Open Source Software',
+    excerpt: 'OWASP OASIS has welcomed 1,000 members from around the world, building a grassroots community to validate AI-generated security fixes for open source software.',
+    href: 'https://www.einpresswire.com/article/954582882/owasp-oasis-welcomes-1000-new-members-to-community-launches-grassroots-movement-to-secure-open-source-software',
+    actionLabel: 'Read the press release',
+  },
+  {
     slug: 'sans-difference-makers-finalist',
     category: 'Award Finalist',
     categoryClass: 'badge-green',
     date: 'October 28, 2026',
     title: 'OWASP OASIS Named a 2026 SANS Difference Makers Awards Finalist',
     excerpt: 'SANS selected OWASP OASIS as one of five finalists for Innovation of the Year (Open-Source Product or Tool), recognizing its community-led workflow for turning automated patches into reviewed, upstream-ready security fixes.',
-    href: 'https://go.sans.org/MBGfxJ',
-    actionLabel: 'Vote for OASIS',
-    secondaryHref: 'https://www.linkedin.com/posts/sans-difference-makers-awards-2026-community-ugcPost-7521314156336021504-DGzW/',
-    secondaryLabel: 'View the SANS announcement',
-    deadline: 'Community voting closes November 9, 2026.',
+    href: 'https://www.linkedin.com/posts/sans-difference-makers-awards-2026-community-ugcPost-7521314156336021504-DGzW/',
     featured: true,
+    showActions: false,
   },
   {
     slug: 'launch',
@@ -68,38 +75,10 @@ const upcomingEvents: Event[] = [
     venue: 'NahamCon · NahamSec / Prompt2Pwn',
     kind: 'Speaking',
     title: 'Saving Open Source One Remediation at a Time',
-    time: 'Time TBD',
+    time: '4:00–4:25 PM PT · Friday, November 20',
     location: 'Oakland Marriott · Oakland, CA',
-    details: 'Michael Cartsonis presents at NahamCon 2026 during Prompt2Pwn. The conference schedule will be updated here when the exact session time is announced.',
-    href: 'https://labs.zenity.io/prompt2pwn',
-  },
-  {
-    date: '2026-11-06',
-    day: '6',
-    month: 'NOV',
-    dateLabel: 'November 6, 2026',
-    venue: 'OWASP Global AppSec USA',
-    kind: 'Book signing',
-    title: 'Book Signing: Two Cycles, One Codebase',
-    time: '3:00–3:30 PM PST · Friday, November 6',
-    location: 'Grand Ballroom Foyer (Street Level) · Hyatt Regency San Francisco',
-    details: 'Michael Cartsonis and Bruce Fram sign Two Cycles, One Codebase: How AI, Fix Automation, and OASIS Are Rewriting the Role of Application Security.',
-    href: 'https://sched.co/2Ze2S',
-    secondaryHref: 'https://www.amazon.com/dp/B0HHJ3JTVS',
-    secondaryLabel: 'View the book',
-  },
-  {
-    date: '2026-10-08',
-    day: '8',
-    month: 'OCT',
-    dateLabel: 'October 8, 2026',
-    venue: 'Online · Zoom Webinar',
-    kind: 'Webinar',
-    cancelled: true,
-    title: 'The Future of AppSec, Open Source, and Your Role in the Age of AI',
-    time: 'Cancelled · New date to be announced',
-    location: 'Online · Zoom Webinar',
-    details: 'This webinar has been cancelled and will be rescheduled. A new date will be announced soon.',
+    details: 'Michael Cartsonis presents at NahamCon 2026 during Prompt2Pwn. The 25-minute talk is scheduled for 4:00 PM Pacific on Friday, November 20.',
+    href: 'https://p2p.nahamcon.com/',
   },
 ]
 
@@ -218,23 +197,24 @@ export default function News() {
                     )}
                   </h2>
                   <p className="news-card-excerpt">{a.excerpt}</p>
-                  {a.deadline && <p className="news-card-deadline">{a.deadline}</p>}
-                  <div className="news-card-actions">
-                    {a.href ? (
-                      <a href={a.href} target="_blank" rel="noopener noreferrer" className="news-card-read-more news-card-read-more--primary">
-                        {a.actionLabel ?? 'Read more'} <ArrowIcon />
-                      </a>
-                    ) : (
-                      <Link to={`/news/${a.slug}`} className="news-card-read-more">
-                        {a.actionLabel ?? 'Read more'} <ArrowIcon />
-                      </Link>
-                    )}
-                    {a.secondaryHref && (
-                      <a href={a.secondaryHref} target="_blank" rel="noopener noreferrer" className="news-card-source-link">
-                        {a.secondaryLabel ?? 'View source'}
-                      </a>
-                    )}
-                  </div>
+                  {a.showActions !== false && (
+                    <div className="news-card-actions">
+                      {a.href ? (
+                        <a href={a.href} target="_blank" rel="noopener noreferrer" className="news-card-read-more news-card-read-more--primary">
+                          {a.actionLabel ?? 'Read more'} <ArrowIcon />
+                        </a>
+                      ) : (
+                        <Link to={`/news/${a.slug}`} className="news-card-read-more">
+                          {a.actionLabel ?? 'Read more'} <ArrowIcon />
+                        </Link>
+                      )}
+                      {a.secondaryHref && (
+                        <a href={a.secondaryHref} target="_blank" rel="noopener noreferrer" className="news-card-source-link">
+                          {a.secondaryLabel ?? 'View source'}
+                        </a>
+                      )}
+                    </div>
+                  )}
                 </div>
                 {a.featured && (
                   <div className="news-award-mark" aria-label="2026 SANS Difference Makers Awards, Innovation of the Year finalist">

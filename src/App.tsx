@@ -1,11 +1,13 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useState } from 'react'
 import { AuthProvider } from './context/AuthContext'
+import { StarPromptProvider, useHoldStarPrompt } from './context/StarPromptContext'
 import Nav from './components/Nav'
 import { MyTeamsProvider } from './context/MyTeamsContext'
 import TeamInvitationNotice from './components/TeamInvitationNotice'
 import Footer from './components/Footer'
 import PreviewBanner from './components/PreviewBanner'
+import AwardBanner from './components/AwardBanner'
 import OnboardingModal from './components/OnboardingModal/OnboardingModal'
 import Home from './pages/Home'
 import About from './pages/About'
@@ -40,6 +42,8 @@ function AppShell() {
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const location = useLocation()
   const isStandalone = location.pathname === '/calculator'
+  // Standalone pages hide all site chrome and prompts, the star popup included.
+  useHoldStarPrompt(onboardingOpen || isStandalone)
   const isWorkspace = location.pathname.startsWith('/workspace')
 
   return (
@@ -47,6 +51,7 @@ function AppShell() {
       <AnalyticsTracker />
       {!isStandalone && <PreviewBanner />}
       {!isStandalone && <Nav onOpenOnboarding={() => setOnboardingOpen(true)} />}
+      <AwardBanner />
       <main id="main-content" tabIndex={-1}>
         <TeamInvitationNotice />
         <Routes>
@@ -98,9 +103,11 @@ function AppShell() {
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter><MyTeamsProvider><WorkspaceProvider>
-        <AppShell />
-      </WorkspaceProvider></MyTeamsProvider></BrowserRouter>
+      <StarPromptProvider>
+        <BrowserRouter><MyTeamsProvider><WorkspaceProvider>
+          <AppShell />
+        </WorkspaceProvider></MyTeamsProvider></BrowserRouter>
+      </StarPromptProvider>
     </AuthProvider>
   )
 }

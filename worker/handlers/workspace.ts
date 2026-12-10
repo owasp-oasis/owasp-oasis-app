@@ -51,7 +51,7 @@ const EMPTY_WORKFLOW_FIELDS = `
 
 async function getRepoPRRows(db: D1Database, repoId: number): Promise<D1Result<Record<string, unknown>>> {
   const common = `
-      SELECT id, number, title, state, author, html_url,
+      SELECT id, number, title, severity, state, author, html_url,
              comment_count, oasis_comment_count, non_oasis_comment_count,
              participants, consensus_accept, consensus_modify, consensus_reject,
              merged_upstream, updated_at,`;
@@ -88,6 +88,8 @@ export async function handleRepos(env: Env, req: Request, url: URL): Promise<Res
   const rows  = await env.DB.prepare(`
     SELECT r.id, r.name, r.full_name, r.description, r.language,
            r.open_prs, r.duplicate_count, r.stars, r.upstream_url, r.synced_at,
+           (SELECT json_group_array(p.id) FROM pull_requests p
+             WHERE p.repo_id = r.id AND p.state = 'open' AND p.deleted = 0) AS open_pr_ids,
            (SELECT COUNT(*) FROM pull_requests p WHERE p.repo_id = r.id AND p.deleted = 0) AS total_prs,
            (SELECT COUNT(DISTINCT pp.login)
               FROM pr_participants pp JOIN pull_requests participant_pr ON participant_pr.id = pp.pr_id
@@ -110,7 +112,10 @@ export async function handleRepos(env: Env, req: Request, url: URL): Promise<Res
     String(r['language'] ?? '').toLowerCase().includes(q) ||
     String(r['description'] ?? '').toLowerCase().includes(q),
   );
-  return lbResponse(results, req);
+  return lbResponse(results.map(repo => ({
+    ...repo,
+    open_pr_ids: JSON.parse(repo.open_pr_ids as string) as number[],
+  })), req);
 }
 
 /** Small read-only catalog used by signed-in maintainers to connect an OASIS fork. */
@@ -186,7 +191,7 @@ export async function handlePRs(env: Env, req: Request, url: URL): Promise<Respo
     'consensus_accept','consensus_modify','consensus_reject','consensus_duplicate','updated_at']);
   const col = VALID.has(sort) ? sort : 'updated_at';
   const base = `
-    SELECT p.id, p.repo_id, p.repo_name, p.number, p.title, p.state, p.author, p.html_url, p.head_sha,
+    SELECT p.id, p.repo_id, p.repo_name, p.number, p.title, p.severity, p.state, p.author, p.html_url, p.head_sha,
            r.full_name AS oasis_repo_full_name, r.upstream_url, r.language,
            comment_count,
            COALESCE(oasis_comment_count, 0)     AS oasis_comment_count,

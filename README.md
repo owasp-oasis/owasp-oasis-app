@@ -88,24 +88,31 @@ browser authorization mechanism.
 ### First-time setup
 
 ```bash
-npm install
+npm ci
 wrangler login
 
-# Create a local secrets file (ask a team lead for values)
+# Create a local secrets file, then fill it in (see below)
 cp .dev.vars.example .dev.vars
+
+# Create and seed the local D1 database
+npm run db:seed
 ```
 
-The `.dev.vars` file holds local copies of secrets (never committed). You need at minimum:
+The `.dev.vars` file holds local secrets and is git-ignored. Every value is one
+you create yourself, and [`.dev.vars.example`](.dev.vars.example) explains each
+one. Do not copy preview or production secrets into it. The required values are:
 
-```
-GITHUB_TOKEN=ghp_...
-ADMIN_SECRET=...
-GITHUB_CLIENT_ID=...
-GITHUB_CLIENT_SECRET=...
-ENVIRONMENT=development
-```
+| Variable | Where it comes from |
+|---|---|
+| `ENVIRONMENT` | `development` |
+| `OAUTH_CALLBACK_URL` | `http://localhost:8787/api/auth/callback`. Without it, local sign-in redirects to the preview site. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Your own GitHub OAuth App at https://github.com/settings/developers, with the callback URL above |
+| `GITHUB_TOKEN` | Your own fine-grained GitHub token with public-repository read-only access |
+| `TOKEN_ENCRYPTION_KEY`, `ADMIN_SECRET` | Random values: `openssl rand -hex 32` |
 
-`GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are needed to test the GitHub OAuth sign-in flow locally. Create a GitHub OAuth App at https://github.com/settings/developers and set the callback URL to `http://localhost:8787/api/auth/callback`.
+The HubSpot, Cloudflare analytics and welcome-email variables are optional and
+production-oriented; leave them unset unless you are working on that
+integration.
 
 ### Run the dev server
 
@@ -130,70 +137,99 @@ Opens `http://localhost:8787`. The worker and React SPA both run locally via Min
 
 ## File structure
 
-```
-worker/                    ← Cloudflare Worker (TypeScript source)
-  index.ts                 ← Router — entry point, fetch + scheduled exports
-  types.ts                 ← Env interface and shared type aliases
-  security.ts              ← Security headers, CORS, CSRF, rate limiting, response helpers
-  validation.ts            ← Input validators (email, GitHub handle, role) and body parser
-  db.ts                    ← D1 database helpers (upsert, getSyncState, rebuildContributors)
-  responseBadges.ts        ← Independent response-recognition rules and calculations
-  github.ts                ← GitHub API client, comment/PR body parsers, bot detection
-  sync.ts                  ← GitHub sync engine (cron full sync + chunked manual sync)
-  hubspot.ts               ← Durable registration and application contact sync
-  handlers/
-    workspace.ts           ← /api/workspace/* endpoint handlers
-    register.ts            ← POST /api/register
-    apply.ts               ← POST /api/apply
-    feedback.ts            ← POST /api/feedback — creates GitHub issue from preview banner form
-    auth.ts                ← GitHub OAuth: login, callback, me, logout; session management
-    vote.ts                ← POST /api/vote, GET /api/votes/mine
-    prPanel.ts             ← /api/pr-panel/:id/* — GitHub API proxy for the PR side panel
+This is a map, not a complete listing. When you add a Worker module, handler,
+page, or top-level folder, add a line here.
 
-src/                       ← React SPA (frontend)
-  context/
-    AuthContext.tsx         ← React context — GitHub auth state (user, loading, logout, refetch)
-  pages/
-    Home.tsx               ← Landing page
-    Workspace.tsx          ← Workspace shell (Pull Requests, Contributors, Maintainers, Projects)
-    About.tsx              ← Team and project background
-    Overview.tsx           ← How OASIS works
-    Support.tsx            ← How to help: share, recruit, validate, sponsor
-    Sponsors.tsx           ← Sponsors page
-    workspace/             ← One file per workspace tab
-      PRsTab.tsx           ← PR table with My Vote column, Needs My Vote filter
-      ContributorsTab.tsx
-      MaintainersTab.tsx
-      ProjectsTab.tsx
-      ToolsTab.tsx
+```
+worker/                        ← Cloudflare Worker (TypeScript source)
+  index.ts                     ← Entry point: API router (fetch), cron dispatch (scheduled), Workflow class exports
+  types.ts                     ← Env interface (every binding and secret) and shared types
+  security.ts                  ← Security headers, CORS, CSRF, rate limiting, token encryption, response helpers
+  validation.ts                ← Input validators, sanitization, and body parser
+  authorization.ts             ← Role ordering and checks (roleAllows); see AUTHORIZATION.md
+  db.ts                        ← D1 helpers and the reputation engine (rebuildContributors)
+  schemaCompatibility.ts       ← Tolerate missing schema objects while an additive migration rolls out
+  github.ts                    ← GitHub API client, OASIS comment/PR body parsers, bot detection
+  severity.ts                  ← Finding-severity normalization shared by sync and the PR panel
+  reviewBrief.ts               ← Extracts the review brief from a PR body
+  # Synchronization
+  sync.ts                      ← Shared per-PR processor (comments, reactions, decisions)
+  canonicalSync.ts             ← CanonicalSyncWorkflow: the scheduled GitHub → D1 pipeline (production only)
+  manualSyncJobWorkflow.ts     ← ManualSyncJobWorkflow: admin-triggered retry of one sync stage
+  orphanCleanupWorkflow.ts     ← OrphanCleanupWorkflow: bounded soft-delete of PRs removed from GitHub
+  cleanup.ts                   ← Repository inventory reconciliation helpers
+  syncJobs.ts                  ← Sync job/run bookkeeping, events, and daily budgets (powers /workspace/sync)
+  # Recognition
+  responseBadges.ts            ← Response-recognition badges (never affect scores or permissions)
+  teamBadges.ts                ← Team badge thresholds and awards
+  # Integrations and product features
+  analytics.ts                 ← Privacy-safe first-party analytics and Cloudflare analytics collection
+  hubspot.ts                   ← Durable, privacy-safe HubSpot contact sync queue
+  hubSpotSyncWorkflow.ts       ← HubSpotSyncWorkflow: drains the HubSpot queue in chunks
+  scheduledJobs.ts             ← Cron wrapper for the HubSpot dispatch
+  welcomeEmail.ts              ← Signup welcome email delivery (mode-gated by WELCOME_EMAIL_MODE)
+  welcomeEmailTemplate.ts      ← Welcome email content
+  onboarding.ts                ← Current onboarding / "What's new" modal version
+  workspacePreferences.ts      ← Workspace preference defaults and validation (shared with the SPA)
+  starRepos.ts                 ← Repositories the star prompt offers (shared with the SPA)
+  handlers/                    ← One module per API area; routes are wired in index.ts
+    auth.ts                    ← /api/auth/* GitHub OAuth login, callback, me, logout; getSession()
+    workspace.ts               ← /api/workspace/* meta, repos, PRs, contributors, maintainers, tools
+    prPanel.ts                 ← /api/pr-panel/:id/{details,files,comments,react} GitHub proxy
+    workflow.ts                ← /api/pr-panel/:id/{workflow,maintainer-decision,submit-upstream}
+    vote.ts                    ← POST /api/vote, GET /api/votes/mine
+    teams.ts                   ← /api/teams/* community Teams
+    preferences.ts             ← /api/preferences/mine (onboarding preferences)
+    workspacePreferences.ts    ← /api/preferences/workspace (saved Workspace filters)
+    stars.ts                   ← /api/github/stars repository star prompt
+    register.ts                ← POST /api/register
+    apply.ts                   ← POST /api/apply (retained for API compatibility)
+    feedback.ts                ← POST /api/feedback, creates a GitHub issue from the preview banner
+    analytics.ts               ← /api/analytics/* collection and /api/admin/analytics*
+    adminUsers.ts              ← /api/admin/users and role assignment
+    syncStatus.ts              ← /api/sync/status (public, cached)
+    syncRetry.ts               ← /api/admin/sync/jobs/:job/retry
+    syncCancel.ts              ← /api/admin/sync/runs/:id/cancel
+
+src/                           ← React SPA (frontend)
+  main.tsx, App.tsx            ← Bootstrapping and all client routes
+  analytics.ts                 ← Client page-view and engagement reporting
+  workspacePreferences.ts      ← Client side of saved Workspace preferences
+  context/                     ← AuthContext (GitHub session), WorkspaceContext, StarPromptContext
+  lib/                         ← Small pure helpers (events calendar, SANS voting banner)
+  pages/                       ← Public pages (Home, About, Overview, Support, Sponsors, News, Brand,
+                                  Calculator), Admin, AdminAnalytics, SyncStatus, and the Workspace shell
+    workspace/                 ← Workspace tabs and helpers: MyQueue, PRsTab (Fixes), ContributorsTab
+                                  (Validators), MaintainersTab, ProjectsTab, TeamsTab/TeamWorkspace,
+                                  ToolsTab (Fix automation), Preferences, WorkspaceLayout, useWorkspaceData
   components/
-    Nav.tsx                ← Navigation bar (shows GitHub avatar when signed in)
-    Footer.tsx
-    PreviewBanner.tsx      ← Dismissible staging banner with feedback link
-    RegisterForm.tsx       ← Validator/sponsor registration form
-    SortableTable.tsx      ← Generic sortable table
-    ColHeader.tsx          ← Sortable column header
-    QuotesCarousel.tsx     ← Auto-advancing testimonial carousel (Home page)
-    PRPanel/               ← Slide-out PR side panel
-      PRPanel.tsx          ← Panel shell, tab bar, open/close logic
-      SummaryTab.tsx       ← CWE, CVE, CVSS, TL;DR, consensus, detection tool
-      BodyTab.tsx          ← PR description rendered as GFM markdown (Mermaid, details/summary)
-      ChangesTab.tsx       ← Per-file diff (side-by-side and unified modes)
-      CommentsTab.tsx      ← GitHub comments with reactions and OASIS decision badges
-      PRTab.tsx            ← Link to open PR on GitHub
-      renderMarkdown.tsx   ← Markdown renderer (remark + rehype + remark-gfm + mermaid)
-    VoteForm.tsx           ← Accept/Modify/Reject vote form (posts to /api/vote)
-    VoteModal.tsx          ← Sign-in prompt modal for unauthenticated users
+    PRPanel/                   ← Slide-out PR panel: Summary, Body, Changes, Comments, Workflow, PR tabs
+    ContributorPanel/, ProjectPanel/  ← Slide-out contributor and repository panels
+    ContributionRoles/, OnboardingModal/, StarPrompt/
+    Nav, Footer, PreviewBanner, AwardBanner, RegisterForm, SortableTable, ColHeader,
+    VoteForm, VoteModal, QuotesCarousel, ContributorAvatar, AnalyticsTracker
 
-schema.sql                 ← D1 database schema (apply once on fresh DB)
-migrations/                ← Ordered D1 migrations applied before deployment
-wrangler.toml              ← Cloudflare Worker config (routes, bindings, cron)
-tsconfig.worker.json       ← TypeScript config for the worker (targets @cloudflare/workers-types)
-tsconfig.app.json          ← TypeScript config for the React frontend
-vite.config.ts             ← Vite bundler config
-export-db.js               ← Utility: export D1 registrations to CSV
-.dev.vars                  ← Local secrets — git-ignored, never commit
+tests/
+  worker/unit/                 ← Pure-function tests in workerd
+  worker/integration/          ← Handler and Workflow tests with in-memory D1/KV (helpers.ts, fetchMock.ts)
+  frontend/                    ← Tests for frontend helpers
+  scripts/                     ← Python check for the Sheets workflow (run in CI)
+
+schema.sql                     ← Full current D1 schema for a fresh database (keep in step with migrations)
+migrations/                    ← Ordered D1 migrations; read migrations/README.md before adding one
+seeds/                         ← Local-only seed data (dev.sql is used by npm run db:seed)
+scripts/                       ← Repo tooling (check-migrations.mjs, preview and deployment helpers)
+design-system/                 ← OASIS brand rules, tokens, and UI kit (start with SKILL.md)
+docs/, Product/                ← Feature briefs, handoffs, and product specs
+wrangler.toml                  ← Worker config: routes, bindings, crons, Workflows (preview + production)
+wrangler.test.toml             ← Test-only bindings with fake values
+tsconfig.*.json, vite.config.ts, vitest.config.ts
+export-db.js                   ← Utility: export D1 registrations to CSV
+.dev.vars.example              ← Template for local secrets; copy to .dev.vars (git-ignored)
 ```
+
+Crons (production): `0 */4 * * *` canonical sync, `15 * * * *` HubSpot
+dispatch, `45 3 * * *` Cloudflare analytics collection.
 
 ### How the build pipeline works
 
@@ -217,7 +253,7 @@ The worker handles all server-side logic. Here is what each module is responsibl
 | `security.ts` | Content Security Policy, security response headers, CORS preflight, CSRF token generation and validation, rate limiting (KV-backed), `jsonOk`/`jsonErr` response helpers |
 | `validation.ts` | Sanitizes and validates all user input: email (RFC 5322 + blocklist), GitHub username, name, role, request body size and JSON parsing |
 | `db.ts` | All D1 read/write operations: upsert repos, PRs, participants, contributors; sync state key/value store; `rebuildContributors` aggregation |
-| `responseBadges.ts` | Calculates First Responder, Fast Responder, and Coverage Contributor independently of reputation and vote weight |
+| `responseBadges.ts` | Calculates Validation Contributor, First Responder, Fast Responder, and Coverage Contributor independently of reputation and vote weight; recorded historical validations count toward the first two |
 | `github.ts` | GitHub REST API client (`ghFetch`, `ghFetchAll` with pagination); parses OASIS decision comments (`accept`/`modify`/`reject`); detects SAST tool from PR body; filters automated/bot accounts |
 | `sync.ts` | `runSync` — full sync for cron (1000 subrequest limit, fetches reactions); `runSyncOneRepo` — cursor-based chunked sync for manual trigger (10 PRs per call, 50 subrequest limit); shared `processPR` function used by both |
 | `hubspot.ts` | Queues registration and application contact data in D1, then syncs it to HubSpot with retries and privacy-safe logging |
@@ -455,6 +491,8 @@ The PR Panel is a slide-out side panel that loads live GitHub data for any PR in
 | `/api/pr-panel/:id/files` | GET | Changed files list with unified patch hunks |
 | `/api/pr-panel/:id/comments` | GET | All GitHub issue comments with reactions and OASIS decision parsing |
 | `/api/pr-panel/:id/react` | POST | Add a GitHub reaction to a comment using the user's OAuth token (requires auth) |
+| `/api/github/stars` | GET | Whether the signed-in user has starred `OWASP/oasis` and `owasp-oasis/project-overview` (requires auth) |
+| `/api/github/stars` | POST | Star those two repositories with the user's OAuth token; only called from an explicit button click (requires auth + CSRF; shares the per-IP action rate limit) |
 
 All endpoints look up `repo_name` and PR `number` from D1 by the internal `id`, then proxy the relevant GitHub REST API endpoint using the server-side `GITHUB_TOKEN`. The `react` endpoint uses the user's session token so reactions appear as the authenticated user.
 
