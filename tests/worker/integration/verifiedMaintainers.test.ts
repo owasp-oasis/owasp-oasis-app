@@ -110,8 +110,14 @@ describe('verified upstream maintainer registration', () => {
     // The fork is repointed after the maintainer registered.
     await env.DB.prepare("UPDATE repos SET upstream_url = 'https://github.com/other/project' WHERE id = ?").bind(repo.id).run();
     const maintainer = await createTestSession(env, { github_user_id: 711, github_login: 'upstream-maintainer' });
+    // Every GitHub check would pass (same repository ID, Maintain access, matching
+    // account), so only the configured-upstream comparison can refuse this.
     fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/repos/other/project')
       .respondWith(new Response(JSON.stringify({ id: 9911, full_name: 'other/project', permissions: { maintain: true } }), { headers: { 'Content-Type': 'application/json' } }));
+    fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/user')
+      .respondWith(new Response(JSON.stringify({ id: 711, login: 'upstream-maintainer' }), { headers: { 'Content-Type': 'application/json' } }));
+    fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/repos/owasp-oasis/test-repo/pulls/1')
+      .respondWith(new Response(JSON.stringify({ state: 'open', head: { sha: 'test-head-sha' } }), { headers: { 'Content-Type': 'application/json' } }));
 
     const denied = await SELF.fetch(post('/api/pr-panel/1001/maintainer-decision', maintainer, makeCsrf(), { decision: 'accepted', reason: 'Ready for upstream review.' }));
     expect(denied.status).toBe(403);
