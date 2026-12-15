@@ -375,6 +375,65 @@ describe('maintainer and upstream workflow', () => {
       .toMatchObject({ count: 1 });
   });
 
+  async function seedPendingSubmission(createdAt: string) {
+    await insertTestRepo(env, { name: 'test-repo' });
+    await env.DB.prepare("UPDATE repos SET upstream_url = 'https://github.com/upstream/project' WHERE name = 'test-repo'").run();
+    await insertTestPR(env);
+    await env.DB.prepare("UPDATE pull_requests SET head_sha = 'validated-sha' WHERE id = 1001").run();
+    await env.DB.prepare(`
+      INSERT INTO maintainer_decisions (id, pr_id, decision, reason, head_sha, github_user_id, github_login, created_at)
+      VALUES ('accepted-1', 1001, 'accepted', 'Reviewed this revision.', 'validated-sha', 7505051, 'humor4fun', ?)
+    `).bind(createdAt).run();
+    await env.DB.prepare(`
+      INSERT INTO upstream_submissions (
+        id, source_pr_id, upstream_full_name, upstream_default_branch,
+        head_repo_full_name, head_branch, validated_head_sha, base_branch,
+        status, submitted_by_github_id, submitted_by_login, created_at, updated_at
+      ) VALUES ('pending-1', 1001, 'upstream/project', 'main', 'owasp-oasis/test-repo',
+        'fix/sql-injection', 'validated-sha', 'main', 'pending', 7505051, 'humor4fun', ?, ?)
+    `).bind(createdAt, createdAt).run();
+    fetchMock.when(req => req.method === 'GET' && req.url.includes('/repos/upstream/project/pulls?'))
+      .respondWith(() => new Response(JSON.stringify([]), { headers: { 'Content-Type': 'application/json' } }));
+  }
+
+  it('keeps a recent pending submission blocking retries while GitHub shows no PR yet', async () => {
+    await seedPendingSubmission(new Date(Date.now() - 60 * 1000).toISOString());
+    const admin = await createTestSession(env, { github_user_id: 7505051, github_login: 'humor4fun' });
+    let creates = 0;
+    fetchMock.when(req => req.method === 'POST' && req.url === 'https://api.github.com/repos/upstream/project/pulls')
+      .respondWith(() => { creates += 1; return new Response('{}', { status: 201 }); });
+
+    const response = await SELF.fetch(requestWithSession('/api/pr-panel/1001/submit-upstream', admin, makeCsrf(), { confirm: true }));
+    expect(response.status).toBe(200);
+    expect((await response.json()).upstream_submission.status).toBe('pending');
+    expect(creates).toBe(0);
+  });
+
+  it('fails a pending submission GitHub never created after the timeout and lets the maintainer retry', async () => {
+    await seedPendingSubmission(new Date(Date.now() - 20 * 60 * 1000).toISOString());
+    const admin = await createTestSession(env, { github_user_id: 7505051, github_login: 'humor4fun' });
+    mockLiveCandidatePR('validated-sha');
+    fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/repos/upstream/project')
+      .respondWith(new Response(JSON.stringify({ full_name: 'upstream/project', default_branch: 'main' }), { headers: { 'Content-Type': 'application/json' } }));
+    fetchMock.when(req => req.method === 'POST' && req.url === 'https://api.github.com/repos/upstream/project/pulls')
+      .respondWith(new Response(JSON.stringify({
+        id: 9003, number: 44, html_url: 'https://github.com/upstream/project/pull/44', state: 'open',
+      }), { status: 201, headers: { 'Content-Type': 'application/json' } }));
+
+    const response = await SELF.fetch(requestWithSession('/api/pr-panel/1001/submit-upstream', admin, makeCsrf(), { confirm: true }));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.upstream_submission).toMatchObject({ status: 'open', upstream_pr_number: 44 });
+
+    const rows = await env.DB.prepare(
+      'SELECT id, status, error_summary FROM upstream_submissions WHERE source_pr_id = 1001 ORDER BY created_at ASC',
+    ).all<{ id: string; status: string; error_summary: string | null }>();
+    expect(rows.results).toHaveLength(2);
+    expect(rows.results[0]).toMatchObject({ id: 'pending-1', status: 'failed' });
+    expect(rows.results[0].error_summary).toMatch(/no pull request/);
+    expect(rows.results[1].status).toBe('open');
+  });
+
   it('communicates upstream review requests and merge outcomes on refresh', async () => {
     await insertTestPR(env);
     await env.DB.prepare("UPDATE pull_requests SET head_sha = 'abc123456789' WHERE id = 1001").run();

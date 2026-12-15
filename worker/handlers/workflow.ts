@@ -15,6 +15,9 @@ import { isMissingSchemaObject } from '../schemaCompatibility.js';
 
 const DECISIONS = new Set(['changes_requested', 'accepted', 'declined']);
 const TRUST_MIN_CONTRIBUTORS = 10;
+// A pending submission whose upstream PR still cannot be found after this long is
+// treated as never created, so it stops blocking a new attempt.
+export const PENDING_SUBMISSION_TIMEOUT_MS = 15 * 60 * 1000;
 const TRUST_MIN_ACCEPT_RATE = 0.75;
 
 type MaintainerDecision = 'changes_requested' | 'accepted' | 'declined';
@@ -336,8 +339,22 @@ async function refreshSubmission(env: Env, submission: SubmissionRow): Promise<S
           .bind('More than one GitHub pull request matched this pending submission; manual reconciliation is required.', now, now, submission.id).run();
       } else if (matches.length === 0) {
         const now = new Date().toISOString();
-        await env.DB.prepare(`UPDATE upstream_submissions SET error_summary = ?, last_synced_at = ?, updated_at = ? WHERE id = ?`)
-          .bind('No matching GitHub pull request is visible yet; OASIS will retry reconciliation before allowing another submission.', now, now, submission.id).run();
+        const ageMs = Date.now() - Date.parse(submission.created_at);
+        if (Number.isFinite(ageMs) && ageMs >= PENDING_SUBMISSION_TIMEOUT_MS) {
+          // GitHub listed every PR for this head and base and none is ours, well after the
+          // create call: the PR was not created. Fail the row so the maintainer can retry.
+          await env.DB.prepare(`
+            UPDATE upstream_submissions
+               SET status = 'failed', error_summary = ?, last_synced_at = ?, updated_at = ?
+             WHERE id = ? AND status = 'pending' AND upstream_pr_number IS NULL
+          `).bind(
+            'GitHub shows no pull request for this submission. It was marked failed so it can be submitted again.',
+            now, now, submission.id,
+          ).run();
+        } else {
+          await env.DB.prepare(`UPDATE upstream_submissions SET error_summary = ?, last_synced_at = ?, updated_at = ? WHERE id = ?`)
+            .bind('No matching GitHub pull request is visible yet; OASIS will retry reconciliation before allowing another submission.', now, now, submission.id).run();
+        }
       }
     } catch (error) {
       const now = new Date().toISOString();
@@ -559,7 +576,10 @@ export async function handleSubmitUpstream(request: Request, env: Env, prId: num
   const existing = await getLatestSubmission(env, prId);
   if (existing && ['pending', 'open', 'changes_requested'].includes(existing.status)) {
     const refreshed = existing.status === 'pending' ? await refreshSubmission(env, existing) : existing;
-    return asWorkflowResponse(pr, decision, refreshed, request, true);
+    // A timed-out pending row is failed by refreshSubmission; only an active row blocks this attempt.
+    if (['pending', 'open', 'changes_requested'].includes(refreshed.status)) {
+      return asWorkflowResponse(pr, decision, refreshed, request, true);
+    }
   }
   if (!pr.upstream_url) return jsonErr('No upstream repository is configured for this project', 409, request);
   if (pr.state !== 'open') return jsonErr('Only an open OASIS PR can be submitted upstream', 409, request);
