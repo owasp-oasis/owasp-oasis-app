@@ -71,9 +71,9 @@ describe('verified upstream maintainer registration', () => {
     fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/user')
       .respondWith(new Response(JSON.stringify({ id: 711, login: 'renamed-maintainer', name: 'Renamed Maintainer' }), { headers: { 'Content-Type': 'application/json' } }));
 
-    const denied = await SELF.fetch(post('/api/pr-panel/1001/maintainer-decision', member, csrf, { decision: 'accepted', reason: 'Ready for upstream review.' }));
+    const denied = await SELF.fetch(post('/api/pr-panel/1001/maintainer-decision', member, csrf, { decision: 'accepted', reason: 'Ready for upstream review.', expected_head_sha: 'test-head-sha' }));
     expect(denied.status).toBe(403);
-    const accepted = await SELF.fetch(post('/api/pr-panel/1001/maintainer-decision', maintainer, csrf, { decision: 'accepted', reason: 'Ready for upstream review.' }));
+    const accepted = await SELF.fetch(post('/api/pr-panel/1001/maintainer-decision', maintainer, csrf, { decision: 'accepted', reason: 'Ready for upstream review.', expected_head_sha: 'test-head-sha' }));
     expect(accepted.status).toBe(200);
     expect((await accepted.json()).maintainer_decision.github_login).toBe('upstream-maintainer');
     const refreshed = await env.DB.prepare('SELECT github_login, github_name FROM verified_upstream_maintainers WHERE github_user_id = 711')
@@ -95,7 +95,7 @@ describe('verified upstream maintainer registration', () => {
     fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/user')
       .respondWith(new Response(JSON.stringify({ id: 999, login: 'someone-else' }), { headers: { 'Content-Type': 'application/json' } }));
 
-    const denied = await SELF.fetch(post('/api/pr-panel/1001/maintainer-decision', maintainer, makeCsrf(), { decision: 'accepted', reason: 'Ready for upstream review.' }));
+    const denied = await SELF.fetch(post('/api/pr-panel/1001/maintainer-decision', maintainer, makeCsrf(), { decision: 'accepted', reason: 'Ready for upstream review.', expected_head_sha: 'test-head-sha' }));
     expect(denied.status).toBe(403);
   });
 
@@ -119,7 +119,7 @@ describe('verified upstream maintainer registration', () => {
     fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/repos/owasp-oasis/test-repo/pulls/1')
       .respondWith(new Response(JSON.stringify({ state: 'open', head: { sha: 'test-head-sha' } }), { headers: { 'Content-Type': 'application/json' } }));
 
-    const denied = await SELF.fetch(post('/api/pr-panel/1001/maintainer-decision', maintainer, makeCsrf(), { decision: 'accepted', reason: 'Ready for upstream review.' }));
+    const denied = await SELF.fetch(post('/api/pr-panel/1001/maintainer-decision', maintainer, makeCsrf(), { decision: 'accepted', reason: 'Ready for upstream review.', expected_head_sha: 'test-head-sha' }));
     expect(denied.status).toBe(403);
     const decisions = await env.DB.prepare('SELECT COUNT(*) AS count FROM maintainer_decisions').first<{ count: number }>();
     expect(decisions?.count).toBe(0);

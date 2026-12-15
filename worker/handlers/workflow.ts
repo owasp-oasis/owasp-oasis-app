@@ -286,6 +286,7 @@ function asWorkflowResponse(
 ): Response {
   return jsonOk({
     pr_id: pr.id,
+    head_sha: pr.head_sha,
     status: workflowStatus(pr, decision, submission),
     community_ready: communityReady(pr),
     maintainer_decision: publicDecision(decision),
@@ -471,7 +472,24 @@ export async function handleMaintainerDecision(request: Request, env: Env, prId:
     await recordPrivilegedAction(env, principal, { action: 'maintainer_decision', targetType: 'pull_request', targetId: String(prId), outcome: 'failed' });
     return jsonErr('Current Maintain or Admin access to the configured upstream is required', 403, request);
   }
+  let body: { decision?: unknown; reason?: unknown; expected_head_sha?: unknown };
+  try {
+    body = await request.json() as { decision?: unknown; reason?: unknown; expected_head_sha?: unknown };
+  } catch {
+    return jsonErr('Invalid JSON body', 400, request);
+  }
+  const decision = String(body.decision ?? '') as MaintainerDecision;
+  const reason = String(body.reason ?? '').trim();
+  const expectedHeadSha = typeof body.expected_head_sha === 'string' ? body.expected_head_sha.trim() : '';
+  if (!DECISIONS.has(decision)) return jsonErr('Invalid maintainer decision', 400, request);
+  if (reason.length < 1 || reason.length > 2000) return jsonErr('Reason must be between 1 and 2000 characters', 400, request);
+  if (!expectedHeadSha) return jsonErr('expected_head_sha is required: send the revision you reviewed', 400, request);
+
   if (pr.state !== 'open' || !pr.head_sha) return jsonErr('Only an open candidate with a known revision can receive a maintainer decision', 409, request);
+  // The maintainer must be deciding on the revision they actually saw, not whatever is current now.
+  if (expectedHeadSha !== pr.head_sha) {
+    return jsonErr('The candidate changed since you opened it. Refresh and review the current revision before deciding.', 409, request);
+  }
   if (!principal.session.github_token) return jsonErr('Sign in again to verify the current GitHub revision', 403, request);
   let currentSource: GitHubSourcePR;
   try {
@@ -479,20 +497,10 @@ export async function handleMaintainerDecision(request: Request, env: Env, prId:
   } catch {
     return jsonErr('Could not verify the current candidate revision on GitHub', 502, request);
   }
-  if (currentSource.state !== 'open' || !currentSource.head?.sha || currentSource.head.sha !== pr.head_sha) {
+  if (currentSource.state !== 'open' || !currentSource.head?.sha || currentSource.head.sha !== pr.head_sha || currentSource.head.sha !== expectedHeadSha) {
     return jsonErr('The candidate changed on GitHub. Refresh the project data and review the current revision before deciding.', 409, request);
   }
 
-  let body: { decision?: unknown; reason?: unknown };
-  try {
-    body = await request.json() as { decision?: unknown; reason?: unknown };
-  } catch {
-    return jsonErr('Invalid JSON body', 400, request);
-  }
-  const decision = String(body.decision ?? '') as MaintainerDecision;
-  const reason = String(body.reason ?? '').trim();
-  if (!DECISIONS.has(decision)) return jsonErr('Invalid maintainer decision', 400, request);
-  if (reason.length < 1 || reason.length > 2000) return jsonErr('Reason must be between 1 and 2000 characters', 400, request);
 
   const latest = await getLatestDecision(env, prId);
   if (latest?.decision === decision && latest.reason === reason && latest.head_sha === pr.head_sha) {

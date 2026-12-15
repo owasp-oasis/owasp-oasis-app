@@ -65,7 +65,7 @@ describe('maintainer and upstream workflow', () => {
     const noSessionDecision = await SELF.fetch(new Request('http://localhost/api/pr-panel/1001/maintainer-decision', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-csrf-token': csrf, Cookie: `__csrf=${csrf}` },
-      body: JSON.stringify({ decision: 'accepted', reason: 'Looks good' }),
+      body: JSON.stringify({ decision: 'accepted', reason: 'Looks good', expected_head_sha: 'test-head-sha' }),
     }));
     expect(noSessionDecision.status).toBe(401);
 
@@ -103,7 +103,7 @@ describe('maintainer and upstream workflow', () => {
 
     const adminPost = await SELF.fetch(requestWithSession(
       '/api/pr-panel/1001/maintainer-decision', admin, csrf,
-      { decision: 'accepted', reason: 'ready' },
+      { decision: 'accepted', reason: 'ready', expected_head_sha: 'test-head-sha' },
     ));
     const adminBody = await adminPost.json();
     expect(adminBody.upstream_submission.error_summary).toBe('GitHub API 422: {"message":"Validation Failed"}');
@@ -117,7 +117,7 @@ describe('maintainer and upstream workflow', () => {
 
     const forbidden = await SELF.fetch(requestWithSession(
       '/api/pr-panel/1001/maintainer-decision', member, csrf,
-      { decision: 'accepted', reason: 'Looks good' },
+      { decision: 'accepted', reason: 'Looks good', expected_head_sha: 'before-revision' },
     ));
     expect(forbidden.status).toBe(403);
 
@@ -125,20 +125,20 @@ describe('maintainer and upstream workflow', () => {
     const setLiveSha = mockLiveCandidatePR('before-revision');
     const accepted = await SELF.fetch(requestWithSession(
       '/api/pr-panel/1001/maintainer-decision', admin, csrf,
-      { decision: 'accepted', reason: 'Community consensus is strong.' },
+      { decision: 'accepted', reason: 'Community consensus is strong.', expected_head_sha: 'before-revision' },
     ));
     expect(accepted.status).toBe(200);
     expect((await accepted.json()).status).toBe('Maintainer Accepted');
 
     const duplicate = await SELF.fetch(requestWithSession(
       '/api/pr-panel/1001/maintainer-decision', admin, csrf,
-      { decision: 'accepted', reason: 'Community consensus is strong.' },
+      { decision: 'accepted', reason: 'Community consensus is strong.', expected_head_sha: 'before-revision' },
     ));
     expect(duplicate.status).toBe(200);
 
     const revised = await SELF.fetch(requestWithSession(
       '/api/pr-panel/1001/maintainer-decision', admin, csrf,
-      { decision: 'changes_requested', reason: 'Please add a regression test.' },
+      { decision: 'changes_requested', reason: 'Please add a regression test.', expected_head_sha: 'before-revision' },
     ));
     expect((await revised.json()).status).toBe('Changes Requested');
 
@@ -168,12 +168,42 @@ describe('maintainer and upstream workflow', () => {
     const admin = await createTestSession(env, { github_user_id: 7505051, github_login: 'humor4fun' });
     mockLiveCandidatePR('current-github-sha');
     const response = await SELF.fetch(requestWithSession('/api/pr-panel/1001/maintainer-decision', admin, makeCsrf(), {
-      decision: 'accepted', reason: 'Reviewed current revision.',
+      decision: 'accepted', reason: 'Reviewed current revision.', expected_head_sha: 'stale-db-sha',
     }));
     expect(response.status).toBe(409);
     expect((await response.json()).error).toMatch(/changed on GitHub/);
     const count = await env.DB.prepare('SELECT COUNT(*) AS count FROM maintainer_decisions WHERE pr_id = 1001').first<{ count: number }>();
     expect(count?.count).toBe(0);
+  });
+
+  it('requires the revision the maintainer reviewed and rejects a stale one', async () => {
+    await insertTestPR(env);
+    await env.DB.prepare("UPDATE pull_requests SET head_sha = 'current-sha' WHERE id = 1001").run();
+    const admin = await createTestSession(env, { github_user_id: 7505051, github_login: 'humor4fun' });
+    mockLiveCandidatePR('current-sha');
+    const csrf = makeCsrf();
+
+    const missing = await SELF.fetch(requestWithSession('/api/pr-panel/1001/maintainer-decision', admin, csrf, {
+      decision: 'accepted', reason: 'Reviewed.',
+    }));
+    expect(missing.status).toBe(400);
+    expect((await missing.json()).error).toMatch(/expected_head_sha/);
+
+    const stale = await SELF.fetch(requestWithSession('/api/pr-panel/1001/maintainer-decision', admin, csrf, {
+      decision: 'accepted', reason: 'Reviewed.', expected_head_sha: 'sha-the-maintainer-saw',
+    }));
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).error).toMatch(/changed since you opened it/);
+    const count = await env.DB.prepare('SELECT COUNT(*) AS count FROM maintainer_decisions WHERE pr_id = 1001').first<{ count: number }>();
+    expect(count?.count).toBe(0);
+
+    const current = await SELF.fetch(requestWithSession('/api/pr-panel/1001/maintainer-decision', admin, csrf, {
+      decision: 'accepted', reason: 'Reviewed.', expected_head_sha: 'current-sha',
+    }));
+    expect(current.status).toBe(200);
+    const body = await current.json();
+    expect(body.head_sha).toBe('current-sha');
+    expect(body.maintainer_decision.head_sha).toBe('current-sha');
   });
 
   it('creates a distinct cross-fork upstream PR only after maintainer acceptance', async () => {
@@ -192,7 +222,7 @@ describe('maintainer and upstream workflow', () => {
 
     await SELF.fetch(requestWithSession(
       '/api/pr-panel/1001/maintainer-decision', admin, csrf,
-      { decision: 'accepted', reason: 'Ready for upstream review.' },
+      { decision: 'accepted', reason: 'Ready for upstream review.', expected_head_sha: 'abc123456789' },
     ));
 
     fetchMock.when(req => req.method === 'GET' && req.url.includes('/repos/owasp-oasis/test-repo/pulls/1'))
@@ -245,7 +275,7 @@ describe('maintainer and upstream workflow', () => {
     await env.DB.prepare("UPDATE pull_requests SET head_sha = 'approved-sha' WHERE id = 1001").run();
     const setLiveSha = mockLiveCandidatePR('approved-sha');
     const accepted = await SELF.fetch(requestWithSession('/api/pr-panel/1001/maintainer-decision', admin, csrf, {
-      decision: 'accepted', reason: 'Reviewed current revision.',
+      decision: 'accepted', reason: 'Reviewed current revision.', expected_head_sha: 'approved-sha',
     }));
     expect(accepted.status).toBe(200);
     setLiveSha('new-unreviewed-sha');
