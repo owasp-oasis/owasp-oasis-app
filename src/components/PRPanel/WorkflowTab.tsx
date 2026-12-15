@@ -25,6 +25,7 @@ interface WorkflowSubmission {
 }
 
 interface WorkflowState {
+  head_sha: string | null
   status: string
   community_ready: boolean
   maintainer_decision: WorkflowDecision | null
@@ -61,6 +62,7 @@ export default function WorkflowTab({ prId, isAdmin }: Props) {
       const data = await response.json() as { ok: boolean; error?: string } & Partial<WorkflowState>
       if (!response.ok || !data.ok) throw new Error(data.error ?? 'Could not load workflow status')
       setWorkflow({
+        head_sha: data.head_sha ?? null,
         status: data.status ?? 'Needs Review',
         community_ready: data.community_ready ?? false,
         maintainer_decision: data.maintainer_decision ?? null,
@@ -88,6 +90,7 @@ export default function WorkflowTab({ prId, isAdmin }: Props) {
     const data = await response.json() as { ok: boolean; error?: string } & Partial<WorkflowState>
     if (!response.ok || !data.ok) throw new Error(data.error ?? `Request failed (${response.status})`)
     setWorkflow({
+      head_sha: data.head_sha ?? null,
       status: data.status ?? 'Needs Review',
       community_ready: data.community_ready ?? false,
       maintainer_decision: data.maintainer_decision ?? null,
@@ -100,7 +103,7 @@ export default function WorkflowTab({ prId, isAdmin }: Props) {
     setWorking(true)
     setError(null)
     try {
-      await post(`/api/pr-panel/${prId}/maintainer-decision`, { decision, reason: reason.trim() })
+      await post(`/api/pr-panel/${prId}/maintainer-decision`, { decision, reason: reason.trim(), expected_head_sha: workflow?.head_sha })
       setReason('')
     } catch (caught) {
       setError((caught as Error).message)
