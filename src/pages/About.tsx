@@ -180,6 +180,16 @@ export default function About() {
           </div>
         </div>
       </section>
+
+      <section className="section-sm about-contact" aria-labelledby="about-contact-heading">
+        <div className="container">
+          <h2 id="about-contact-heading">Contact</h2>
+          <address>
+            300 Delaware Ave, Ste 210 #384<br />
+            Wilmington, DE 19801
+          </address>
+        </div>
+      </section>
     </div>
   )
 }
