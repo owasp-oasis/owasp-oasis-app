@@ -106,6 +106,41 @@ export default function News() {
       <section className="section news-events-section">
         <div className="container">
           <div className="news-section-heading">
+            <div>
+              <span className="badge badge-blue">Latest news</span>
+              <h2>OWASP OASIS named Innovation of the Year</h2>
+            </div>
+            <p>Recognition for a community-led approach to securing the open source software that runs the world.</p>
+          </div>
+
+          <article className="event-card news-release-card">
+            <div className="event-date" aria-label="December 18, 2026">
+              <time dateTime="2026-12-18">
+                <span className="event-date-month">DEC</span>
+                <span className="event-date-day">18</span>
+              </time>
+            </div>
+            <div className="event-card-content">
+              <div className="event-card-meta">
+                <span className="badge badge-blue">Press release</span>
+                <span>2026 SANS Difference Makers Awards</span>
+              </div>
+              <h2 className="event-card-title">OWASP OASIS Named Innovation of the Year in the 2026 SANS Difference Makers Awards</h2>
+              <p className="event-card-details">
+                OWASP OASIS was recognized for its vendor-neutral, community-focused approach to bringing AppSec professionals together to validate vulnerability fixes for open source software. Chris Holt accepted the award on behalf of OASIS at the SANS Difference Makers Awards ceremony in Washington, D.C.
+              </p>
+              <a
+                href="https://www.einnews.com/pr_news/963159085/owasp-oasis-named-innovation-of-the-year-in-the-2026-sans-difference-makers-awards"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="news-card-read-more"
+              >
+                Read the press release <ArrowIcon />
+              </a>
+            </div>
+          </article>
+
+          <div className="news-section-heading">
             <span className="badge badge-green">Calendar</span>
             <h2>Events &amp; appearances</h2>
           </div>
