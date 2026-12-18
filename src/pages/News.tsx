@@ -6,7 +6,7 @@ interface Article {
   slug: string
   category: string
   categoryClass: string
-  date: string
+  date?: string
   title: string
   excerpt: string
   href?: string
@@ -14,6 +14,7 @@ interface Article {
   secondaryHref?: string
   secondaryLabel?: string
   featured?: boolean
+  awardLabel?: string
   showActions?: boolean
 }
 
@@ -36,6 +37,18 @@ interface Event {
 
 const articles: Article[] = [
   {
+    slug: 'sans-difference-makers-award',
+    category: 'Award Winner',
+    categoryClass: 'badge-green',
+    date: 'December 16, 2026',
+    title: 'OWASP OASIS Named Innovation of the Year in the 2026 SANS Difference Makers Awards',
+    excerpt: 'OWASP OASIS was recognized for its vendor-neutral, community-focused approach to bringing AppSec professionals together to validate vulnerability fixes for open source software. Chris Holt accepted the award on behalf of OASIS at the SANS Difference Makers Awards ceremony in Washington, D.C.',
+    href: 'https://www.einnews.com/pr_news/963159085/owasp-oasis-named-innovation-of-the-year-in-the-2026-sans-difference-makers-awards',
+    actionLabel: 'Read the press release',
+    featured: true,
+    awardLabel: 'WINNER',
+  },
+  {
     slug: '1000-members',
     category: 'Press Release',
     categoryClass: 'badge-blue',
@@ -54,6 +67,7 @@ const articles: Article[] = [
     excerpt: 'SANS selected OWASP OASIS as one of five finalists for Innovation of the Year (Open-Source Product or Tool), recognizing its community-led workflow for turning automated patches into reviewed, upstream-ready security fixes.',
     href: 'https://www.linkedin.com/posts/sans-difference-makers-awards-2026-community-ugcPost-7521314156336021504-DGzW/',
     featured: true,
+    awardLabel: 'FINALIST',
     showActions: false,
   },
   {
@@ -187,7 +201,7 @@ export default function News() {
                 <div className="news-card-content">
                   <div className="news-card-meta">
                     <span className={`badge ${a.categoryClass}`}>{a.category}</span>
-                    <time className="news-card-date">{a.date}</time>
+                    {a.date && <time className="news-card-date">{a.date}</time>}
                   </div>
                   <h2 className="news-card-title">
                     {a.href ? (
@@ -217,9 +231,9 @@ export default function News() {
                   )}
                 </div>
                 {a.featured && (
-                  <div className="news-award-mark" aria-label="2026 SANS Difference Makers Awards, Innovation of the Year finalist">
+                  <div className="news-award-mark" aria-label={`2026 SANS Difference Makers Awards, Innovation of the Year ${a.awardLabel?.toLowerCase() ?? 'finalist'}`}>
                     <span>2026 SANS</span>
-                    <strong>FINALIST</strong>
+                    <strong>{a.awardLabel ?? 'FINALIST'}</strong>
                     <small>Innovation of the Year</small>
                   </div>
                 )}
