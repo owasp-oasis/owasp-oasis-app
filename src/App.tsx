@@ -47,7 +47,7 @@ function AppShell() {
       <AnalyticsTracker />
       {!isStandalone && <PreviewBanner />}
       {!isStandalone && <Nav onOpenOnboarding={() => setOnboardingOpen(true)} />}
-      <AwardBanner />
+      {location.pathname === '/' && <AwardBanner />}
       <main id="main-content" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<Home />} />

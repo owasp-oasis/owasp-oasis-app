@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react'
-import { isSansVotingOpen, SANS_VOTING_END } from '../lib/sansVoting'
+import { useState } from 'react'
 import './AwardBanner.css'
 
-const AWARD_ALERT_KEY = 'oasis-alert:sans-2026-finalist'
+const AWARD_ALERT_KEY = 'oasis-alert:sans-2026-winner'
 
 function isDismissed(): boolean {
   try {
@@ -14,15 +13,8 @@ function isDismissed(): boolean {
 
 export default function AwardBanner() {
   const [dismissed, setDismissed] = useState(isDismissed)
-  const [votingOpen, setVotingOpen] = useState(isSansVotingOpen)
 
-  useEffect(() => {
-    if (!votingOpen) return
-    const timeout = window.setTimeout(() => setVotingOpen(false), SANS_VOTING_END - Date.now())
-    return () => window.clearTimeout(timeout)
-  }, [votingOpen])
-
-  if (dismissed || !votingOpen) return null
+  if (dismissed) return null
 
   function dismiss() {
     setDismissed(true)
@@ -34,13 +26,13 @@ export default function AwardBanner() {
   return (
     <aside className="award-banner" aria-label="SANS Difference Makers Awards announcement">
       <div className="award-banner-inner">
-        <span className="award-banner-label">Community vote</span>
+        <span className="award-banner-label">Award winner</span>
         <div className="award-banner-message">
-          <strong>OWASP OASIS is a 2026 SANS Difference Makers Awards finalist.</strong>
-          <span className="award-banner-deadline">Voting closes November 9th</span>
+          <strong>OWASP OASIS won Innovation of the Year at the 2026 SANS Difference Makers Awards.</strong>
+          <span className="award-banner-date">December 16, 2026</span>
         </div>
-        <a className="award-banner-action" href="https://go.sans.org/MBGfxJ" target="_blank" rel="noopener noreferrer">
-          Vote for OASIS
+        <a className="award-banner-action" href="/news">
+          Read the announcement
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
         </a>
         <button className="award-banner-dismiss" type="button" onClick={dismiss} aria-label="Dismiss awards announcement">
