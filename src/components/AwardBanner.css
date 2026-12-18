@@ -1,4 +1,4 @@
-/* ── Sitewide SANS voting banner ── */
+/* ── Homepage SANS award banner ── */
 .award-banner {
   border-bottom: 1px solid rgba(255, 255, 255, .18);
   background:
@@ -47,14 +47,14 @@
   font-weight: 700;
 }
 
-.award-banner-deadline {
+.award-banner-date {
   display: inline-block;
   padding: 5px 10px;
   border-radius: 5px;
-  background: #fff;
-  color: #b42318;
-  font-size: 16px;
-  font-weight: 800;
+  background: rgba(76, 217, 100, .16);
+  color: #b9ffc5;
+  font-size: 13px;
+  font-weight: 700;
   white-space: nowrap;
 }
 
