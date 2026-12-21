@@ -1,0 +1,3 @@
+interface:
+  display_name: "AppSecAI OASIS Onboarding"
+  short_description: "Onboard and scan OASIS repos with AppSecAI"
