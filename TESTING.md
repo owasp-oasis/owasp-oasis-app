@@ -139,7 +139,9 @@ Full handler tests with real workerd + in-memory D1/KV:
 - POST /api/vote → accept/modify/reject/duplicate
 - CSRF & authentication validation
 - Closed PR rejection
-- Duplicate vote prevention
+- Prevents a second vote on the same revision while allowing a new vote
+  after the PR head SHA changes
+- Preserves prior revision votes for exact-revision evidence
 - D1 updates (user_votes, pull_requests consensus, pr_participants)
 - Rate limiting (5 votes/60s per user)
 
@@ -356,12 +358,19 @@ npx vitest run tests/worker/integration/repoManagement.test.ts \
 ```
 
 The GitHub requests in these tests are mocked. They verify authorization,
-revision checks, repository IDs, retries, and audit records, but they do not
-replace preview testing with an OAuth account and a controlled GitHub
+revision checks, repository IDs, retries, and audit records. Upstream submission
+tests also verify that a created PR whose head SHA differs from the approved
+SHA is marked failed and closed when GitHub confirms the close request. They
+do not replace preview testing with an OAuth account and a controlled GitHub
 repository. `npm run db:seed` applies the current `schema.sql` snapshot and
 development seed data to the local D1 database; upgrade behavior must be
 validated by applying ordered files from `migrations/` to a separate empty
 local database. Never use the seed command against a remote database.
+
+Migration `0025_revision_specific_validator_votes.sql` rebuilds `user_votes`
+so one validator can retain a vote for each candidate head SHA. Existing rows
+are preserved, including legacy rows with no attributable SHA; a partial unique
+index keeps those legacy rows idempotent during comment synchronization.
 
 ## Local repository language review
 
