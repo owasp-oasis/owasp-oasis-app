@@ -565,6 +565,25 @@ describe('POST /api/vote', () => {
       expect(res2.status).toBe(409);
     });
 
+    it('allows the same validator to vote again on a new head revision', async () => {
+      const { sessionCookie, tokenCookie, login } = await createTestSession(env);
+      await insertTestPR(env);
+
+      const first = await vote(1001, 'accept', makeCsrf(), sessionCookie, tokenCookie);
+      expect(first.status).toBe(200);
+      await env.DB.prepare("UPDATE pull_requests SET head_sha = 'pushed-revision-2' WHERE id = 1001").run();
+
+      const second = await vote(1001, 'modify', makeCsrf(), sessionCookie, tokenCookie);
+      expect(second.status).toBe(200);
+      const rows = await env.DB.prepare(
+        'SELECT decision, head_sha FROM user_votes WHERE github_login = ? AND pr_id = ? ORDER BY voted_at',
+      ).bind(login, 1001).all<{ decision: string; head_sha: string }>();
+      expect(rows.results).toEqual([
+        { decision: 'accept', head_sha: 'test-head-sha' },
+        { decision: 'modify', head_sha: 'pushed-revision-2' },
+      ]);
+    });
+
     it('rejects invalid decision value', async () => {
       const { sessionCookie, tokenCookie } = await createTestSession(env);
       const csrf = makeCsrf();

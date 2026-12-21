@@ -706,6 +706,45 @@ export async function handleSubmitUpstream(request: Request, env: Env, prId: num
     });
     return asWorkflowResponse(pr, decision, reconciled, request, true);
   }
+  if (created.head?.sha !== headSha) {
+    let closeConfirmed = false;
+    try {
+      const closeResponse = await fetch(
+        `https://api.github.com/repos/${upstream.owner}/${upstream.repo}/pulls/${created.number}`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${principal.session.github_token}`,
+            Accept: 'application/vnd.github+json',
+            'Content-Type': 'application/json',
+            'X-GitHub-Api-Version': '2022-11-28',
+            'User-Agent': 'oasis-worker-upstream/1.0',
+          },
+          body: JSON.stringify({ state: 'closed' }),
+        },
+      );
+      closeConfirmed = closeResponse.ok;
+    } catch {
+      closeConfirmed = false;
+    }
+    const errorSummary = closeConfirmed
+      ? `Created upstream PR head did not match approved revision ${headSha}; mismatched PR was closed.`
+      : `Created upstream PR head did not match approved revision ${headSha}; closing the mismatched PR could not be confirmed.`;
+    await env.DB.prepare(`
+      UPDATE upstream_submissions
+         SET upstream_pr_id = ?, upstream_pr_number = ?, upstream_pr_node_id = ?, upstream_pr_url = ?,
+             status = 'failed', error_summary = ?, updated_at = ?
+       WHERE id = ?
+    `).bind(created.id, created.number, created.node_id ?? null, created.html_url, errorSummary,
+      new Date().toISOString(), submissionId).run();
+    await recordPrivilegedAction(env, principal, {
+      action: 'submit_upstream', targetType: 'pull_request', targetId: String(prId), outcome: 'failed',
+    });
+    return jsonErr(closeConfirmed
+      ? 'GitHub created a PR from a different revision. OASIS closed it and marked the submission failed.'
+      : 'GitHub created a PR from a different revision. OASIS marked the submission failed, but could not confirm that GitHub closed it.',
+    502, request);
+  }
   await env.DB.prepare(`
       UPDATE upstream_submissions
          SET upstream_pr_id = ?, upstream_pr_number = ?, upstream_pr_node_id = ?, upstream_pr_url = ?,

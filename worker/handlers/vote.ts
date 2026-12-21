@@ -135,15 +135,7 @@ export async function handleVote(request: Request, env: Env): Promise<Response> 
     if (nextStep.length > 2000)  return jsonErr('next_step too long', 400, request);
   }
 
-  // 5. Duplicate vote check
-  const existing = await env.DB.prepare(
-    'SELECT decision FROM user_votes WHERE github_login = ? AND pr_id = ?',
-  ).bind(session.github_login, prId).first<{ decision: string }>();
-  if (existing) {
-    return jsonErr(`You already voted ${existing.decision} on this PR`, 409, request);
-  }
-
-  // 6. PR existence + must be open
+  // 5. PR existence + current revision
   const pr = await env.DB.prepare(
     `SELECT p.id, p.repo_id, p.repo_name, p.number, p.state, p.head_sha
        FROM pull_requests p JOIN repos r ON r.id = p.repo_id
@@ -159,6 +151,15 @@ export async function handleVote(request: Request, env: Env): Promise<Response> 
   if (!pr) return jsonErr('PR not found', 404, request);
   if (pr.state !== 'open') return jsonErr('Voting is only allowed on open PRs', 409, request);
   if (!pr.head_sha) return jsonErr('The candidate revision is not available yet. Retry after the repository sync completes.', 409, request);
+
+  // One vote per person per exact candidate revision. Older revision votes
+  // remain in the evidence history and do not block a review after a push.
+  const existing = await env.DB.prepare(
+    'SELECT decision FROM user_votes WHERE github_login = ? AND pr_id = ? AND head_sha = ?',
+  ).bind(session.github_login, prId, pr.head_sha).first<{ decision: string }>();
+  if (existing) {
+    return jsonErr(`You already voted ${existing.decision} on this revision`, 409, request);
+  }
 
   // Resolve duplicate parents within the same immutable repository identity.
   if (decision === 'duplicate' && parentPrNumber) {

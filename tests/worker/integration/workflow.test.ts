@@ -242,6 +242,7 @@ describe('maintainer and upstream workflow', () => {
         number: 42,
         html_url: 'https://github.com/upstream/project/pull/42',
         state: 'open',
+        head: { sha: 'abc123456789' },
       }), { status: 201, headers: { 'Content-Type': 'application/json' } }));
 
     const submitted = await SELF.fetch(requestWithSession(
@@ -286,6 +287,41 @@ describe('maintainer and upstream workflow', () => {
     expect(submit.status).toBe(409);
     expect((await submit.json()).error).toMatch(/changed after approval/);
     expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM upstream_submissions').first<{ count: number }>()).toMatchObject({ count: 0 });
+  });
+
+  it('closes and fails an upstream PR created from a different revision', async () => {
+    await insertTestRepo(env, { name: 'test-repo' });
+    await env.DB.prepare("UPDATE repos SET upstream_url = 'https://github.com/upstream/project' WHERE name = 'test-repo'").run();
+    await insertTestPR(env);
+    await env.DB.prepare("UPDATE pull_requests SET head_sha = 'approved-sha' WHERE id = 1001").run();
+    const now = new Date().toISOString();
+    await env.DB.prepare(`INSERT INTO maintainer_decisions
+      (id, pr_id, decision, reason, head_sha, github_user_id, github_login, created_at)
+      VALUES ('accepted-1', 1001, 'accepted', 'Reviewed this revision.', 'approved-sha', 7505051, 'humor4fun', ?)`)
+      .bind(now).run();
+    const admin = await createTestSession(env, { github_user_id: 7505051, github_login: 'humor4fun' });
+    mockLiveCandidatePR('approved-sha');
+    fetchMock.when(req => req.method === 'GET' && req.url === 'https://api.github.com/repos/upstream/project')
+      .respondWith(new Response(JSON.stringify({ full_name: 'upstream/project', default_branch: 'main' }), { headers: { 'Content-Type': 'application/json' } }));
+    fetchMock.when(req => req.method === 'POST' && req.url === 'https://api.github.com/repos/upstream/project/pulls')
+      .respondWith(new Response(JSON.stringify({
+        id: 9100, number: 45, html_url: 'https://github.com/upstream/project/pull/45',
+        state: 'open', head: { sha: 'different-unreviewed-sha' },
+      }), { status: 201, headers: { 'Content-Type': 'application/json' } }));
+    let closeRequested = false;
+    fetchMock.when(req => req.method === 'PATCH' && req.url === 'https://api.github.com/repos/upstream/project/pulls/45')
+      .respondWith(() => {
+        closeRequested = true;
+        return new Response(JSON.stringify({ state: 'closed' }), { headers: { 'Content-Type': 'application/json' } });
+      });
+
+    const response = await SELF.fetch(requestWithSession('/api/pr-panel/1001/submit-upstream', admin, makeCsrf(), { confirm: true }));
+    expect(response.status).toBe(502);
+    expect(closeRequested).toBe(true);
+    const row = await env.DB.prepare('SELECT status, error_summary, upstream_pr_number FROM upstream_submissions WHERE source_pr_id = 1001')
+      .first<{ status: string; error_summary: string; upstream_pr_number: number }>();
+    expect(row).toMatchObject({ status: 'failed', upstream_pr_number: 45 });
+    expect(row?.error_summary).toMatch(/mismatched PR was closed/);
   });
 
   it('returns only current-revision validator identities and credibility to a verified maintainer', async () => {
@@ -418,6 +454,7 @@ describe('maintainer and upstream workflow', () => {
     fetchMock.when(req => req.method === 'POST' && req.url === 'https://api.github.com/repos/upstream/project/pulls')
       .respondWith(new Response(JSON.stringify({
         id: 9003, number: 44, html_url: 'https://github.com/upstream/project/pull/44', state: 'open',
+        head: { sha: 'validated-sha' },
       }), { status: 201, headers: { 'Content-Type': 'application/json' } }));
 
     const response = await SELF.fetch(requestWithSession('/api/pr-panel/1001/submit-upstream', admin, makeCsrf(), { confirm: true }));

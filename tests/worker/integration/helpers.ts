@@ -269,6 +269,7 @@ CREATE TABLE IF NOT EXISTS user_preferences (
 );
 
 CREATE TABLE IF NOT EXISTS user_votes (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
   github_login TEXT    NOT NULL,
   github_user_id INTEGER,
   pr_id        INTEGER NOT NULL,
@@ -284,11 +285,13 @@ CREATE TABLE IF NOT EXISTS user_votes (
   comment_id   INTEGER,
   head_sha     TEXT,
   voted_at     TEXT    NOT NULL,
-  PRIMARY KEY (github_login, pr_id)
+  UNIQUE (github_login, pr_id, head_sha)
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_votes_login    ON user_votes(github_login);
 CREATE INDEX IF NOT EXISTS idx_user_votes_pr_revision ON user_votes(pr_id, head_sha, decision);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_user_votes_legacy_identity
+  ON user_votes(github_login, pr_id) WHERE head_sha IS NULL;
 CREATE INDEX IF NOT EXISTS idx_user_sessions_login ON user_sessions(github_login);
 CREATE INDEX IF NOT EXISTS idx_user_sessions_github_user_id ON user_sessions(github_user_id);
 
