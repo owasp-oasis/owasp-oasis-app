@@ -1,9 +1,9 @@
 ---
-name: oasis-repository-onboarding
-description: Guide an operator through onboarding an open-source GitHub repository into the OASIS organization and running an AppSecAI repository scan through the UX. Use when preparing or executing the OASIS repository onboarding and steward review workflow.
+name: appsecai-oasis-repository-onboarding
+description: Guide an operator through onboarding an open-source GitHub repository into the OASIS organization and scanning it through the AppSecAI UX. Use for AppSecAI-assisted OASIS repository onboarding and steward review.
 ---
 
-# OASIS Repository Onboarding
+# AppSecAI OASIS Repository Onboarding
 
 Use this skill to take a GitHub repository through OASIS fork preparation and AppSecAI's **Run New Scan** UX. The intended result is a completed AppSecAI analysis for steward review. Keep automatic pull request creation disabled.
 
