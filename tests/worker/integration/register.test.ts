@@ -102,6 +102,16 @@ describe('POST /api/register', () => {
       expect((await register({ email, role: 'validator', contribution_interests: ['mentor'] }, makeCsrf())).status).toBe(200);
       const existing = await env.DB.prepare('SELECT preferences_json FROM registration_interests WHERE registration_id = (SELECT id FROM registrations WHERE email = ?)').bind(email).first<{ preferences_json: string }>();
       expect(existing?.preferences_json).toBe(row?.preferences_json);
+      const unauthorised = await SELF.fetch(new Request('http://localhost/api/admin/registrations'));
+      expect(unauthorised.status).toBe(401);
+      const exported = await SELF.fetch(new Request('http://localhost/api/admin/registrations', {
+        headers: { 'X-Admin-Secret': env.ADMIN_SECRET },
+      }));
+      expect(exported.status).toBe(200);
+      const exportBody = await exported.json() as { registrations: Array<{ email: string; role: string; contribution_interests_json: string }> };
+      expect(exportBody.registrations.find(entry => entry.email === email)).toMatchObject({
+        role: 'validator', contribution_interests_json: row?.preferences_json,
+      });
     });
 
     it('rejects an unauthorized interest or missing Other text before writing', async () => {

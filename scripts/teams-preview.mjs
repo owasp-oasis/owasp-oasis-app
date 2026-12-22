@@ -84,7 +84,7 @@ for (const [index, login] of identities.entries()) {
 }
 
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon' }
-const allowedAPI = /^\/api\/(teams(?:\/|$)|csrf$|auth\/(me|logout)$|preferences\/(mine|workspace)$|workspace\/(meta|repos|prs|contributors|maintainers|tools)$|sync\/status(?:\/|$)|contributors\/[^/]+$|votes\/mine$|pr-panel\/\d+\/(details|files|comments|react|workflow)$)/
+const allowedAPI = /^\/api\/(teams(?:\/|$)|csrf$|register$|admin\/users$|auth\/(me|logout)$|preferences\/(mine|workspace)$|workspace\/(meta|repos|prs|contributors|maintainers|tools)$|sync\/status(?:\/|$)|contributors\/[^/]+$|votes\/mine$|pr-panel\/\d+\/(details|files|comments|react|workflow)$)/
 const mockContributor = {
   login: 'demo-member', avatar_url: '/__demo/avatar.svg', prs_worked: 1,
   total_interactions: 4, non_oasis_interactions: 0, reactions_received: 3,
@@ -195,7 +195,7 @@ const server = createServer(async (req, res) => {
       res.end(Buffer.from(await response.arrayBuffer())); return
     }
     const dist = resolve(root, 'dist')
-    const filename = resolve(dist, '.' + decodeURIComponent(url.pathname))
+    const filename = resolve(dist, url.pathname === '/' ? 'index.html' : '.' + decodeURIComponent(url.pathname))
     if (!filename.startsWith(dist + sep)) { res.writeHead(403); res.end(); return }
     let content
     let html = false
