@@ -75,6 +75,8 @@ describe('administrator user role management', () => {
       github: 'alex-user',
       role: 'validator',
     });
+    const preferences = JSON.stringify({ interests: ['steward', 'other'], other: 'Docs' });
+    await env.DB.prepare('INSERT INTO registration_interests (registration_id, preferences_json) VALUES (?, ?)').bind(await registrationId('alex@example.org'), preferences).run();
     const admin = await createTestSession(env, {
       github_user_id: 7505051,
       github_login: 'humor4fun',
@@ -92,6 +94,7 @@ describe('administrator user role management', () => {
         email: 'alex@example.org',
         github: 'alex-user',
         registration_role: 'validator',
+        contribution_interests_json: preferences,
         access_role: 'member',
         can_assign_role: true,
       }),

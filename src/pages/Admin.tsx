@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import './Admin.css'
+import { SIGNUP_ROLE_CHOICES } from '../components/ContributionRoles/roles'
 
 type AccessRole = 'admin' | 'moderator' | 'member' | 'guest'
 
@@ -12,6 +13,7 @@ interface RegisteredUser {
   email: string
   github: string
   registration_role: string
+  contribution_interests_json?: string | null
   created_at: string
   github_user_id: number | null
   access_role: AccessRole | null
@@ -49,6 +51,18 @@ const ROLES: AccessRole[] = ['admin', 'moderator', 'member', 'guest']
 function readableDate(value: string): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString()
+}
+
+function readableInterests(value: string | null | undefined): string {
+  if (!value) return 'Not recorded'
+  try {
+    const data = JSON.parse(value) as { interests: string[]; other: string }
+    if (!Array.isArray(data.interests)) return 'Not recorded'
+    const names = data.interests.map(id => SIGNUP_ROLE_CHOICES.find(choice => choice.id === id)?.name ?? id)
+    return names.length ? names.join(', ') + (data.other ? ': ' + data.other : '') : 'None selected'
+  } catch {
+    return 'Not recorded'
+  }
 }
 
 export default function Admin() {
@@ -202,6 +216,7 @@ export default function Admin() {
                 <tr>
                   <th scope="col">User</th>
                   <th scope="col">Registration</th>
+                  <th scope="col">Contribution interests</th>
                   <th scope="col">Access role</th>
                   <th scope="col"><span className="sr-only">Actions</span></th>
                 </tr>
@@ -226,6 +241,7 @@ export default function Admin() {
                         <span>{entry.registration_role || 'General'}</span>
                         <span className="admin-muted">Joined {readableDate(entry.created_at)}</span>
                       </td>
+                      <td data-label="Contribution interests">{readableInterests(entry.contribution_interests_json)}</td>
                       <td data-label="Access role">
                         <label className="sr-only" htmlFor={`role-${entry.id}`}>Access role for {entry.name}</label>
                         <select

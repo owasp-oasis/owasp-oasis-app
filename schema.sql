@@ -12,6 +12,12 @@ CREATE TABLE IF NOT EXISTS registrations (
   updated_at TEXT
 );
 
+-- Optional signup preferences are not authorization or stewardship assignments.
+CREATE TABLE IF NOT EXISTS registration_interests (
+  registration_id INTEGER PRIMARY KEY REFERENCES registrations(id) ON DELETE CASCADE,
+  preferences_json TEXT NOT NULL CHECK(json_valid(preferences_json))
+);
+
 CREATE TABLE IF NOT EXISTS applications (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   email      TEXT NOT NULL,

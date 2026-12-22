@@ -89,6 +89,39 @@ describe('POST /api/register', () => {
       });
     });
 
+    it('persists selected interests separately from registration and access roles', async () => {
+      const email = 'interests@oasis-test.internal';
+      const res = await register({ email, role: 'validator', contribution_interests: ['steward', 'other'], other_interest: 'Write docs' }, makeCsrf());
+      expect(res.status).toBe(200);
+      const row = await env.DB.prepare(
+        'SELECT r.role, ri.preferences_json FROM registrations r JOIN registration_interests ri ON r.id = ri.registration_id WHERE r.email = ?',
+      ).bind(email).first<{ role: string; preferences_json: string }>();
+      expect(row?.role).toBe('validator');
+      expect(JSON.parse(row?.preferences_json ?? '{}')).toEqual({ interests: ['steward', 'other'], other: 'Write docs' });
+      // Public duplicate registration cannot overwrite an existing person's interests.
+      expect((await register({ email, role: 'validator', contribution_interests: ['mentor'] }, makeCsrf())).status).toBe(200);
+      const existing = await env.DB.prepare('SELECT preferences_json FROM registration_interests WHERE registration_id = (SELECT id FROM registrations WHERE email = ?)').bind(email).first<{ preferences_json: string }>();
+      expect(existing?.preferences_json).toBe(row?.preferences_json);
+      const unauthorised = await SELF.fetch(new Request('http://localhost/api/admin/registrations'));
+      expect(unauthorised.status).toBe(401);
+      const exported = await SELF.fetch(new Request('http://localhost/api/admin/registrations', {
+        headers: { 'X-Admin-Secret': env.ADMIN_SECRET },
+      }));
+      expect(exported.status).toBe(200);
+      const exportBody = await exported.json() as { registrations: Array<{ email: string; role: string; contribution_interests_json: string }> };
+      expect(exportBody.registrations.find(entry => entry.email === email)).toMatchObject({
+        role: 'validator', contribution_interests_json: row?.preferences_json,
+      });
+    });
+
+    it('rejects an unauthorized interest or missing Other text before writing', async () => {
+      for (const contribution_interests of [['admin'], ['other']]) {
+        const res = await register({ email: 'bad-interest@oasis-test.internal', role: 'validator', contribution_interests }, makeCsrf());
+        expect(res.status).toBe(400);
+      }
+      expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM registration_interests').first()).toEqual({ count: 0 });
+    });
+
     it('allows optional github field', async () => {
       fetchMock.deactivate();
       fetchMock.activate();

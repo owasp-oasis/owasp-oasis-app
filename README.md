@@ -483,7 +483,7 @@ All endpoints look up `repo_name` and PR `number` from D1 by the internal `id`, 
 
 ## Admin endpoint
 
-`GET /api/admin/registrations` returns all registration rows (id, name, email, github, role, created_at). Protected by the `ADMIN_SECRET` environment variable — pass it in the `X-Admin-Secret` header.
+`GET /api/admin/registrations` returns all registration rows (id, name, email, github, role, created_at, contribution_interests_json). Optional signup interests are recorded independently of the registration role and access permissions. The new field is a JSON string containing the selected IDs and an optional Other description, or null for registrations without recorded preferences. Existing sheet clients may need to map the new field; historical selections were not saved. Protected by the `ADMIN_SECRET` environment variable — pass it in the `X-Admin-Secret` header.
 
 ```bash
 curl https://preview.owasp-oasis.org/api/admin/registrations \

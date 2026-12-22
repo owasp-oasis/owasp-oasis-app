@@ -1,4 +1,5 @@
 import RoleChoices from './ContributionRoles/RoleChoices'
+import type { SignupRoleChoice } from './ContributionRoles/roles'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import './RegisterForm.css'
@@ -29,11 +30,18 @@ export default function RegisterForm({
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [github, setGithub] = useState('')
+  const [interests, setInterests] = useState<SignupRoleChoice[]>([])
+  const [otherInterest, setOtherInterest] = useState('')
   const [state, setState] = useState<FormState>('idle')
   const [errorMsg, setErrorMsg] = useState('')
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    if (type === 'validator' && interests.includes('other') && !otherInterest.trim()) {
+      setErrorMsg('Please describe your other contribution interest.')
+      setState('error')
+      return
+    }
     setState('loading')
     setErrorMsg('')
 
@@ -48,7 +56,10 @@ export default function RegisterForm({
           'Content-Type': 'application/json',
           'X-CSRF-Token': csrfToken,
         },
-        body: JSON.stringify({ name: name.trim(), email: email.trim().toLowerCase(), github: github.trim(), type, role: type }),
+        body: JSON.stringify({
+          name: name.trim(), email: email.trim().toLowerCase(), github: github.trim(), type, role: type,
+          ...(type === 'validator' ? { contribution_interests: interests, other_interest: otherInterest.trim() } : {}),
+        }),
       })
 
       const data = await res.json() as { ok?: boolean; error?: string; message?: string }
@@ -131,7 +142,7 @@ export default function RegisterForm({
         />
       </div>
 
-      {type === 'validator' && <RoleChoices disabled={state === 'loading'} />}
+      {type === 'validator' && <RoleChoices disabled={state === 'loading'} selected={interests} otherInterest={otherInterest} setSelected={setInterests} setOtherInterest={setOtherInterest} />}
 
       {state === 'error' && (
         <p className="register-error" role="alert">{errorMsg}</p>

@@ -1,9 +1,13 @@
-import { useState } from 'react'
 import { SIGNUP_ROLE_CHOICES, type SignupRoleChoice } from './roles'
 import './ContributionRoles.css'
-export default function RoleChoices({ disabled = false }: { disabled?: boolean }) {
-  const [selected, setSelected] = useState<SignupRoleChoice[]>([])
-  const [otherInterest, setOtherInterest] = useState('')
+interface Props {
+  disabled?: boolean
+  selected: SignupRoleChoice[]
+  otherInterest: string
+  setSelected: (choices: SignupRoleChoice[]) => void
+  setOtherInterest: (value: string) => void
+}
+export default function RoleChoices({ disabled = false, selected, otherInterest, setSelected, setOtherInterest }: Props) {
   const choices = (items: readonly typeof SIGNUP_ROLE_CHOICES[number][]) => items.map(role => <label key={role.id} className="contribution-signup-choice">
     <input value={role.id} type="checkbox" checked={selected.includes(role.id)} onChange={event => {
       const next = selected.includes(role.id) ? selected.filter(id => id !== role.id) : [...selected, role.id]

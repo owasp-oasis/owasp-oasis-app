@@ -6,6 +6,7 @@ import type { Env } from '../types.js';
 import { validateCSRF, checkRateLimit, jsonOk, jsonErr } from '../security.js';
 import { vEmail, vName, vGitHubAccount, vRole, parseBody, hashString } from '../validation.js';
 import { isEmailRegistered } from '../db.js';
+import { validateRegistrationInterests } from '../registrationInterests.js';
 import {
   enqueueHubSpotSync,
   prepareHubSpotEnqueue,
@@ -34,6 +35,10 @@ export async function handleRegister(request: Request, env: Env, ctx: ExecutionC
   const roleVal = body['role'] ?? body['type'] ?? '';
   const roleRes = vRole(roleVal);
   if (!roleRes.ok) return jsonErr(roleRes.error, 400, request);
+
+  const preferences = validateRegistrationInterests(body['contribution_interests'], body['other_interest']);
+  if (!preferences.ok) return jsonErr(preferences.error, 400, request);
+  if (preferences.value && roleRes.val !== 'validator') return jsonErr('Contribution interests require validator signup', 400, request);
 
   const ghRes = await vGitHubAccount(body['github'] ?? '', env.GITHUB_TOKEN);
   if (!ghRes.ok) return jsonErr(ghRes.error, ghRes.status ?? 400, request);
@@ -66,6 +71,9 @@ export async function handleRegister(request: Request, env: Env, ctx: ExecutionC
         env.DB.prepare(
           `INSERT INTO registrations (name, email, github, role, ip_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
         ).bind(nameRes.val, emailRes.val, ghRes.val, roleRes.val, await hashString(ip), submittedAt),
+        ...(preferences.value ? [env.DB.prepare(
+          'INSERT INTO registration_interests (registration_id, preferences_json) SELECT id, ? FROM registrations WHERE email = ?',
+        ).bind(JSON.stringify(preferences.value), emailRes.val)] : []),
         prepareHubSpotEnqueue(env.DB, { ...submission, welcome_environment: env.ENVIRONMENT }, new Date(submittedAt)),
       ]);
       scheduleHubSpotSync(ctx, env);

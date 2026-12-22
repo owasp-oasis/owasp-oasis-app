@@ -1,3 +1,4 @@
+import { isMissingSchemaObject } from './schemaCompatibility.js';
 import { handleWorkspacePreferences } from './handlers/workspacePreferences.js';
 /**
  * OWASP OASIS — Cloudflare Worker entry point.
@@ -249,9 +250,14 @@ export default {
         if (!isAdminRequest(request, env)) return jsonErr('Unauthorised', 401, request);
         try {
           const rows = await env.DB.prepare(
-            'SELECT id, name, email, github, role, created_at FROM registrations ORDER BY created_at DESC',
-          ).all();
-          return jsonOk({ registrations: rows.results ?? [] }, request);
+            'SELECT r.id, r.name, r.email, r.github, r.role, r.created_at, ri.preferences_json AS contribution_interests_json FROM registrations r LEFT JOIN registration_interests ri ON ri.registration_id = r.id ORDER BY r.created_at DESC',
+          ).all().catch(error => {
+            if (!isMissingSchemaObject(error) || !String(error).includes('registration_interests')) throw error;
+            return env.DB.prepare(
+              'SELECT id, name, email, github, role, created_at, NULL AS contribution_interests_json FROM registrations ORDER BY created_at DESC',
+            ).all();
+          });
+          return jsonOk({ registrations: rows.results ?? [] }, request, { cache: 'no-store' });
         } catch (err) {
           console.error('DB error (admin):', (err as Error)?.message);
           return jsonErr('Failed to fetch registrations', 500, request);
