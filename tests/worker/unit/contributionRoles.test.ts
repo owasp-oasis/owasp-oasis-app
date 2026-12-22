@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { SIGNUP_ROLE_CHOICES } from '../../../src/components/ContributionRoles/roles';
 
+import { CONTRIBUTION_INTEREST_IDS, validateRegistrationInterests } from '../../../worker/registrationInterests';
+
+describe('signup interest validation', () => {
+  it('matches the UI choices and deduplicates selected interests', () => {
+    expect([...CONTRIBUTION_INTEREST_IDS]).toEqual(SIGNUP_ROLE_CHOICES.map(choice => choice.id));
+    expect(validateRegistrationInterests(['steward', 'other', 'steward'], '  Docs  ')).toEqual({
+      ok: true, value: { interests: ['steward', 'other'], other: 'Docs' },
+    });
+  });
+  it('rejects invalid choices, missing or unsolicited Other text, and oversized input', () => {
+    for (const [choices, other] of [[['admin'], ''], [['other'], '  '], [['validator'], 'text'], [['other'], 'a'.repeat(241)], ['steward', '']]) {
+      expect(validateRegistrationInterests(choices, other).ok).toBe(false);
+    }
+    expect(validateRegistrationInterests(undefined, undefined)).toEqual({ ok: true, value: null });
+  });
+});
+
 describe('contribution role choices', () => {
   it('presents the repo security steward/owner interest without changing its stored id', () => {
     const steward = SIGNUP_ROLE_CHOICES.find(role => role.id === 'steward');

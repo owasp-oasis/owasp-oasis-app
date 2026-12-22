@@ -2,6 +2,7 @@ import { getRequestPrincipal, roleAllows } from '../authorization.js';
 import { jsonErr, jsonOk, validateCSRF } from '../security.js';
 import type { Env } from '../types.js';
 import { parseBody, vGitHub } from '../validation.js';
+import { isMissingSchemaObject } from '../schemaCompatibility.js';
 import type { UserRole } from './auth.js';
 
 const PAGE_SIZE = 50;
@@ -12,6 +13,7 @@ interface RegistrationRow {
   email: string;
   github: string;
   registration_role: string;
+  contribution_interests_json: string | null;
   created_at: string;
   github_user_id: number | null;
   access_role: UserRole | null;
@@ -114,13 +116,14 @@ export async function handleAdminUsers(request: Request, env: Env): Promise<Resp
   const where = query
     ? 'WHERE r.name LIKE ? OR r.email LIKE ? OR r.github LIKE ?'
     : '';
-  const listStatement = env.DB.prepare(`
+  const listStatement = (includeInterests: boolean) => env.DB.prepare(`
     SELECT
       r.id,
       r.name,
       r.email,
       COALESCE(r.github, '') AS github,
       COALESCE(r.role, '') AS registration_role,
+      ${includeInterests ? 'ri.preferences_json' : 'NULL'} AS contribution_interests_json,
       r.created_at,
       ur.github_user_id,
       CASE
@@ -129,6 +132,7 @@ export async function handleAdminUsers(request: Request, env: Env): Promise<Resp
       END AS access_role
     FROM registrations r
     LEFT JOIN user_roles ur ON ur.github_login = r.github COLLATE NOCASE
+    ${includeInterests ? 'LEFT JOIN registration_interests ri ON ri.registration_id = r.id' : ''}
     ${where}
     ORDER BY r.created_at DESC, r.id DESC
     LIMIT ? OFFSET ?
@@ -144,7 +148,10 @@ export async function handleAdminUsers(request: Request, env: Env): Promise<Resp
 
   try {
     const [rows, countRow] = await Promise.all([
-      listStatement.bind(...listBindings).all<RegistrationRow>(),
+      listStatement(true).bind(...listBindings).all<RegistrationRow>().catch(error => {
+        if (!isMissingSchemaObject(error) || !String(error).includes('registration_interests')) throw error;
+        return listStatement(false).bind(...listBindings).all<RegistrationRow>();
+      }),
       countStatement.bind(...countBindings).first<{ count: number }>(),
     ]);
     const total = countRow?.count ?? 0;
