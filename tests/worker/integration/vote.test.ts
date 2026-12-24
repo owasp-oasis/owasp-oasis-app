@@ -569,14 +569,36 @@ describe('POST /api/vote', () => {
       const { sessionCookie, tokenCookie, login } = await createTestSession(env);
       await insertTestPR(env);
 
+      async function currentVotes() {
+        const response = await SELF.fetch(new Request('http://localhost/api/votes/mine', {
+          headers: { Cookie: `${sessionCookie}; ${tokenCookie}` },
+        }));
+        expect(response.status).toBe(200);
+        return (await response.json()).votes;
+      }
+
       const first = await vote(1001, 'accept', makeCsrf(), sessionCookie, tokenCookie);
       expect(first.status).toBe(200);
+      expect(await currentVotes()).toMatchObject([{ decision: 'accept', head_sha: 'test-head-sha' }]);
       await env.DB.prepare("UPDATE pull_requests SET head_sha = 'pushed-revision-2' WHERE id = 1001").run();
 
-      const second = await vote(1001, 'modify', makeCsrf(), sessionCookie, tokenCookie);
+      expect(await currentVotes()).toEqual([]);
+      const stale = await vote(1001, 'modify', makeCsrf(), sessionCookie, tokenCookie, {
+        expected_head_sha: 'test-head-sha',
+      });
+      expect(stale.status).toBe(409);
+      const second = await vote(1001, 'modify', makeCsrf(), sessionCookie, tokenCookie, {
+        expected_head_sha: 'pushed-revision-2',
+      });
       expect(second.status).toBe(200);
+      expect(await currentVotes()).toMatchObject([{ decision: 'modify', head_sha: 'pushed-revision-2' }]);
+      const projection = await env.DB.prepare(
+        'SELECT decision FROM user_votes WHERE github_login = ? AND pr_id = ?',
+      ).bind(login, 1001).all();
+      expect(projection.results).toEqual([{ decision: 'accept' }]);
+
       const rows = await env.DB.prepare(
-        'SELECT decision, head_sha FROM user_votes WHERE github_login = ? AND pr_id = ? ORDER BY voted_at',
+        'SELECT decision, head_sha FROM validator_revision_votes WHERE github_login = ? AND pr_id = ? ORDER BY head_sha DESC',
       ).bind(login, 1001).all<{ decision: string; head_sha: string }>();
       expect(rows.results).toEqual([
         { decision: 'accept', head_sha: 'test-head-sha' },

@@ -447,7 +447,7 @@ export async function handleValidationEvidence(request: Request, env: Env, prId:
            c.avatar_url, COALESCE(c.modified_reputation, 0) AS reputation,
            COALESCE(c.prs_worked, 0) AS prs_worked, c.rank_90d,
            c.synced_at AS profile_synced_at
-      FROM user_votes uv
+      FROM validator_revision_votes uv
       LEFT JOIN contributors c ON c.login = uv.github_login
      WHERE uv.pr_id = ? AND uv.head_sha = ?
        AND uv.decision IN ('accept', 'modify', 'reject')

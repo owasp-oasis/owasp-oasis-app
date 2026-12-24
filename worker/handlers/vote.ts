@@ -152,10 +152,14 @@ export async function handleVote(request: Request, env: Env): Promise<Response> 
   if (pr.state !== 'open') return jsonErr('Voting is only allowed on open PRs', 409, request);
   if (!pr.head_sha) return jsonErr('The candidate revision is not available yet. Retry after the repository sync completes.', 409, request);
 
+  if (body.expected_head_sha !== undefined && body.expected_head_sha !== pr.head_sha) {
+    return jsonErr('The candidate revision changed or is still syncing. Refresh before voting.', 409, request);
+  }
+
   // One vote per person per exact candidate revision. Older revision votes
   // remain in the evidence history and do not block a review after a push.
   const existing = await env.DB.prepare(
-    'SELECT decision FROM user_votes WHERE github_login = ? AND pr_id = ? AND head_sha = ?',
+    'SELECT decision FROM validator_revision_votes WHERE github_login = ? AND pr_id = ? AND head_sha = ?',
   ).bind(session.github_login, prId, pr.head_sha).first<{ decision: string }>();
   if (existing) {
     return jsonErr(`You already voted ${existing.decision} on this revision`, 409, request);
@@ -274,9 +278,33 @@ export async function handleVote(request: Request, env: Env): Promise<Response> 
     return jsonErr('Failed to post comment to GitHub', 502, request);
   }
 
-  // 9. Write to D1 — all writes non-fatal individually so partial success is logged
+  // 9. Record the vote before updating derived counters.
   const now = new Date().toISOString();
   const decisionKey = decision as 'accept' | 'modify' | 'reject' | 'duplicate';
+
+  // Keep the first vote in the PR-level projection used by the production Worker.
+  const voteRow = (table: 'validator_revision_votes' | 'user_votes') => env.DB.prepare(
+      `INSERT OR IGNORE INTO ${table}
+         (github_login, github_user_id, pr_id, repo_name, pr_number, decision, parent_pr_id, team_id, comment_id, voted_at,
+          vulnerability_assessment, introduced_vulnerability, security_issue_addressed, breaks_codebase, head_sha)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      session.github_login, session.github_user_id, pr.id, pr.repo_name, pr.number, decisionKey, parentPrId, teamId, commentId, now,
+      assessment.vulnerability_assessment, assessment.introduced_vulnerability,
+      assessment.security_issue_addressed, assessment.breaks_codebase, pr.head_sha,
+    );
+  const result = await env.DB.batch([
+    voteRow('validator_revision_votes'),
+    voteRow('user_votes'),
+    env.DB.prepare(`
+      UPDATE validation_requests
+      SET status = 'responded', updated_at = ?
+      WHERE pr_id = ? AND status = 'open'
+    `).bind(now, pr.id),
+  ]);
+  if (!result[0]?.meta.changes) {
+    return jsonErr('You already voted on this revision', 409, request);
+  }
 
   // Upsert pr_participants
   try {
@@ -423,43 +451,19 @@ export async function handleVote(request: Request, env: Env): Promise<Response> 
     console.error('contributors upsert error:', (err as Error)?.message);
   }
 
-  // Insert user_votes record
-  let voteRecorded = false;
-  try {
-    await env.DB.prepare(
-      `INSERT INTO user_votes
-         (github_login, github_user_id, pr_id, repo_name, pr_number, decision, parent_pr_id, team_id, comment_id, voted_at,
-          vulnerability_assessment, introduced_vulnerability, security_issue_addressed, breaks_codebase, head_sha)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      session.github_login, session.github_user_id, pr.id, pr.repo_name, pr.number, decisionKey, parentPrId, teamId, commentId, now,
-      assessment.vulnerability_assessment, assessment.introduced_vulnerability,
-      assessment.security_issue_addressed, assessment.breaks_codebase, pr.head_sha,
-    ).run();
-    await env.DB.prepare(`
-      UPDATE validation_requests
-      SET status = 'responded', updated_at = ?
-      WHERE pr_id = ? AND status = 'open'
-    `).bind(now, pr.id).run();
-    voteRecorded = true;
-  } catch (err) {
-    console.error('user_votes insert error:', (err as Error)?.message);
-  }
   if (teamId) {
     try { await syncTeamBadges(env, teamId, session.github_login); }
     catch (err) { console.error('team_badge_sync error:', (err as Error)?.message); }
   }
 
-  if (voteRecorded) {
-    try {
-      await recordSubmittedVote(env.DB, pr.repo_id, now);
-    } catch (err) {
-      // Analytics must not change the authoritative vote outcome.
-      console.error(JSON.stringify({
-        event: 'engagement_vote_metric_failed',
-        error: (err as Error)?.message ?? 'unknown_error',
-      }));
-    }
+  try {
+    await recordSubmittedVote(env.DB, pr.repo_id, now);
+  } catch (err) {
+    // Analytics must not change the authoritative vote outcome.
+    console.error(JSON.stringify({
+      event: 'engagement_vote_metric_failed',
+      error: (err as Error)?.message ?? 'unknown_error',
+    }));
   }
 
   return jsonOk({ comment_id: commentId, decision: decisionKey, parent_pr_id: resolvedParentId, team_id: teamId }, request);
@@ -471,8 +475,11 @@ export async function handleMyVotes(request: Request, env: Env): Promise<Respons
   if (!session) return jsonOk({ votes: [] }, request);
 
   const rows = await env.DB.prepare(
-    'SELECT pr_id, repo_name, pr_number, decision, team_id, comment_id, voted_at FROM user_votes WHERE github_login = ?',
+    `SELECT v.pr_id, p.repo_name, p.number AS pr_number, v.head_sha, v.decision, v.team_id, v.comment_id, v.voted_at
+       FROM validator_revision_votes v
+       JOIN pull_requests p ON p.id = v.pr_id AND p.head_sha = v.head_sha
+      WHERE v.github_login = ? AND p.deleted = 0`,
   ).bind(session.github_login).all();
 
-  return jsonOk({ votes: rows.results ?? [] }, request);
+  return jsonOk({ votes: rows.results ?? [] }, request, { cache: 'no-store' });
 }

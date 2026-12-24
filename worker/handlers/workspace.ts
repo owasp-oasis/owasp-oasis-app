@@ -54,7 +54,7 @@ async function getRepoPRRows(db: D1Database, repoId: number): Promise<D1Result<R
       SELECT id, number, title, severity, state, author, html_url,
              comment_count, oasis_comment_count, non_oasis_comment_count,
              participants, consensus_accept, consensus_modify, consensus_reject,
-             merged_upstream, updated_at,`;
+             merged_upstream, head_sha, updated_at,`;
   const tail = `
       FROM pull_requests WHERE repo_id = ? AND deleted = 0
       ORDER BY updated_at DESC`;

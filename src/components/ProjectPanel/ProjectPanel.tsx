@@ -40,6 +40,7 @@ interface PR {
   state: string;
   author: string | null;
   html_url: string;
+  head_sha?: string | null;
   comment_count: number;
   oasis_comment_count: number;
   non_oasis_comment_count: number;
@@ -299,6 +300,7 @@ export default function ProjectPanel({ repo, onClose, myVotes, onVoteSuccess, mo
             severity: selectedPR.severity,
             state: selectedPR.state,
             html_url: selectedPR.html_url,
+            head_sha: selectedPR.head_sha,
             consensus_accept: selectedPR.consensus_accept,
             consensus_modify: selectedPR.consensus_modify,
             consensus_reject: selectedPR.consensus_reject,

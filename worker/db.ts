@@ -422,7 +422,7 @@ export async function syncVotesFromComments(db: D1Database): Promise<void> {
         (github_login, pr_id, repo_name, pr_number, decision, parent_pr_id, comment_id, voted_at,
          vulnerability_assessment, introduced_vulnerability, security_issue_addressed, breaks_codebase)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT DO UPDATE SET
+      ON CONFLICT(github_login, pr_id) DO UPDATE SET
         comment_id = CASE
           WHEN user_votes.comment_id IS NULL THEN excluded.comment_id
           ELSE user_votes.comment_id

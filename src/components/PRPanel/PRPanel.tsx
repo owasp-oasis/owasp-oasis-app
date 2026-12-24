@@ -29,6 +29,7 @@ export interface PanelPR {
   number: number
   title: string
   severity?: string | null
+  head_sha?: string | null
   state: string
   html_url: string
   consensus_accept: number
@@ -242,7 +243,9 @@ export default function PRPanel({ pr, myVotes, onClose, onVoteSuccess, presentat
     if (contentRef.current) contentRef.current.scrollTop = 0
   }, [activeTab])
 
-  // Fetch details when PR changes
+  useEffect(() => setVoteDecision(null), [pr?.head_sha])
+
+  // Fetch details when the candidate or its known revision changes
   useEffect(() => {
     if (!pr) return
     const controller = new AbortController()
@@ -253,7 +256,7 @@ export default function PRPanel({ pr, myVotes, onClose, onVoteSuccess, presentat
       .catch(err => { if (!controller.signal.aborted) setDetailsError(err.message) })
       .finally(() => { if (!controller.signal.aborted) setDetailsLoading(false) })
     return () => controller.abort()
-  }, [pr?.id, detailsRetry])
+  }, [pr?.id, pr?.head_sha, detailsRetry])
 
   // Record aggregate active-review time without sending a login or stable user
   // identifier. Hidden or idle tabs do not accrue active seconds.
@@ -299,6 +302,7 @@ export default function PRPanel({ pr, myVotes, onClose, onVoteSuccess, presentat
     document.addEventListener('keydown', trap)
     return () => { document.body.style.overflow = oldOverflow; document.removeEventListener('keydown',trap); previous?.focus() }
   }, [!!pr, modal])
+  const revisionReady = Boolean(pr?.head_sha && details?.head_sha === pr.head_sha)
   useEffect(() => {
     if (!pr) return
     const key = (e: KeyboardEvent) => {
@@ -312,7 +316,7 @@ export default function PRPanel({ pr, myVotes, onClose, onVoteSuccess, presentat
         else onClose()
         return
       }
-      if (!preferences.keyboardShortcuts || field || e.ctrlKey || e.metaKey || e.altKey || !user || pr.state !== 'open' || myVotes.has(pr.id)) return
+      if (!preferences.keyboardShortcuts || field || e.ctrlKey || e.metaKey || e.altKey || !user || !revisionReady || pr.state !== 'open' || myVotes.has(pr.id)) return
       if ((e.target as HTMLElement)?.closest('button,a,[role=tab]')) return
       const decisions: Record<string,Decision> = { a:'accept',m:'modify',r:'reject',d:'duplicate' }
       const decision = decisions[e.key.toLowerCase()]
@@ -320,7 +324,7 @@ export default function PRPanel({ pr, myVotes, onClose, onVoteSuccess, presentat
     }
     document.addEventListener('keydown',key)
     return () => document.removeEventListener('keydown',key)
-  }, [pr, submitting, voteDecision, expanded, preferences.keyboardShortcuts, user, myVotes, onClose])
+  }, [pr, submitting, voteDecision, expanded, preferences.keyboardShortcuts, user, myVotes, onClose, revisionReady])
 
   if (!pr) return null
 
@@ -465,7 +469,7 @@ export default function PRPanel({ pr, myVotes, onClose, onVoteSuccess, presentat
             below the scrollable detail content matches the reference workflow
             and prevents the form from obscuring a diff or comment thread. */}
         <div className="prp-vote-footer">
-          {isOpen && user && !myVote && (
+          {isOpen && user && revisionReady && !myVote && (
             <div className="prp-vote-bar" aria-label="Your validation">
               <span className="prp-vote-label">Your validation</span>
               {(['accept', 'modify', 'reject', 'duplicate'] as Decision[]).map(d => {
@@ -475,18 +479,19 @@ export default function PRPanel({ pr, myVotes, onClose, onVoteSuccess, presentat
               })}
             </div>
           )}
-          {isOpen && user && myVote && (
+          {isOpen && user && revisionReady && myVote && (
             <div className="prp-vote-complete" role="status">
               <span className="prp-vote-complete-icon" aria-hidden="true">✓</span>
               <span>You voted <strong>{DECISION_LABELS[myVote]}</strong>. Your OASIS comment is on the GitHub PR.</span>
             </div>
           )}
+          {isOpen && user && !revisionReady && !detailsLoading && <p role="status">Refresh after this candidate revision syncs to submit a vote.</p>}
           {!user && isOpen && <div className="prp-vote-complete"><span>Sign in with GitHub to cast your validation.</span><a href="/api/auth/login" className="prp-nudge-signin">Sign in with GitHub</a></div>}
           {!isOpen && <div className="prp-vote-complete"><span>This candidate fix is closed. Voting is disabled.</span></div>}
-          {voteDecision && !myVote && isOpen && (
+          {voteDecision && !myVote && isOpen && revisionReady && (
             <div className="prp-vote-form">
               <VoteForm
-                key={activePR.id}
+                key={`${activePR.id}:${activePR.head_sha}`}
                 onSubmittingChange={setSubmitting}
                 pr={activePR}
                 initialDecision={voteDecision}

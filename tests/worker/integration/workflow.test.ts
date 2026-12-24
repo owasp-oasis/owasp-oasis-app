@@ -337,11 +337,12 @@ describe('maintainer and upstream workflow', () => {
     await env.DB.prepare(`INSERT INTO contributors (login, modified_reputation, prs_worked, rank_90d, synced_at)
       VALUES ('validator-now', 28.4, 6, 9, ?), ('validator-old', 33.2, 8, 4, ?)`)
       .bind(now, now).run();
-    await env.DB.prepare(`INSERT INTO user_votes (github_login, github_user_id, pr_id, repo_name, pr_number, decision, head_sha, voted_at)
+    await env.DB.prepare(`INSERT INTO validator_revision_votes (github_login, github_user_id, pr_id, repo_name, pr_number, decision, head_sha, voted_at)
       VALUES ('validator-now', 9001, 1001, 'test-repo', 1, 'accept', 'current-sha', ?),
-             ('validator-old', 9002, 1001, 'test-repo', 1, 'reject', 'old-sha', ?),
-             ('legacy-validator', NULL, 1001, 'test-repo', 1, 'modify', NULL, ?)`)
-      .bind(now, now, now).run();
+             ('validator-old', 9002, 1001, 'test-repo', 1, 'reject', 'old-sha', ?)`)
+      .bind(now, now).run();
+    await env.DB.prepare(`INSERT INTO user_votes (github_login, pr_id, repo_name, pr_number, decision, voted_at)
+      VALUES ('legacy-validator', 1001, 'test-repo', 1, 'modify', ?)`).bind(now).run();
 
     const member = await createTestSession(env, { github_user_id: 812, github_login: 'ordinary-member' });
     const denied = await SELF.fetch(new Request('http://localhost/api/pr-panel/1001/validation-evidence', {

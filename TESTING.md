@@ -367,10 +367,14 @@ development seed data to the local D1 database; upgrade behavior must be
 validated by applying ordered files from `migrations/` to a separate empty
 local database. Never use the seed command against a remote database.
 
-Migration `0025_revision_specific_validator_votes.sql` rebuilds `user_votes`
-so one validator can retain a vote for each candidate head SHA. Existing rows
-are preserved, including legacy rows with no attributable SHA; a partial unique
-index keeps those legacy rows idempotent during comment synchronization.
+Migration `0025_revision_specific_validator_votes.sql` adds
+`validator_revision_votes` and copies votes with a known head SHA. The
+production Worker can continue using the PR-level key on `user_votes`.
+Before deploying to the shared D1 database, check the remote migration
+history for earlier filenames from this PR, including
+`0023_verified_maintainer_display_name.sql` and the original form of
+`0025_revision_specific_validator_votes.sql`. If either ran, prepare a
+forward repair against the actual deployed schema before proceeding.
 
 ## Local repository language review
 
