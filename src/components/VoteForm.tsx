@@ -4,7 +4,7 @@ import { useWorkspace } from '../context/WorkspaceContext'
 import { teamGet, errorMessage } from '../pages/workspace/teamApi'
 import './VoteModal.css'
 export type Decision = 'accept' | 'modify' | 'reject' | 'duplicate'
-export interface VoteFormPR { id: number; repo_name: string; number: number; title: string }
+export interface VoteFormPR { id: number; repo_name: string; number: number; title: string; head_sha?: string | null }
 interface Props { pr: VoteFormPR; initialDecision: Decision; onClose: () => void; onSuccess: (decision: Decision) => void; onSubmittingChange?: (busy: boolean) => void }
 type AssessmentKey = 'vulnerability_assessment' | 'introduced_vulnerability' | 'security_issue_addressed' | 'breaks_codebase'
 type AssessmentDraft = Record<AssessmentKey, string>
@@ -40,7 +40,7 @@ export const clearVoteDrafts = () => drafts.clear()
 export default function VoteForm({pr,initialDecision,onClose,onSuccess,onSubmittingChange}:Props) {
   const { user } = useAuth()
   const { preferences } = useWorkspace()
-  const key = `${user?.login}:${pr.id}`
+  const key = `${user?.login}:${pr.id}:${pr.head_sha ?? ""}`
   const [draft,setDraft]=useState<Draft>(()=>drafts.get(key)??{...blank})
   const [decision,setDecision]=useState(initialDecision)
   const [teams,setTeams]=useState<{id:number;name:string;status:string}[]>([])
@@ -64,7 +64,7 @@ export default function VoteForm({pr,initialDecision,onClose,onSuccess,onSubmitt
     event.preventDefault();if(submitting||!valid||!token)return
     setSubmitting(true);onSubmittingChange?.(true);setError(null)
     try {
-      const body:Record<string,unknown>={pr_id:pr.id,decision}
+      const body:Record<string,unknown>={pr_id:pr.id,decision,expected_head_sha:pr.head_sha ?? undefined}
       const assessmentPayload = assessmentPayloadForDecision(decision, draft.assessment)
       if (assessmentPayload) Object.assign(body, assessmentPayload)
       if(draft.team)body.team_id=Number(draft.team)

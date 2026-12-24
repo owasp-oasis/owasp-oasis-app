@@ -139,7 +139,9 @@ Full handler tests with real workerd + in-memory D1/KV:
 - POST /api/vote → accept/modify/reject/duplicate
 - CSRF & authentication validation
 - Closed PR rejection
-- Duplicate vote prevention
+- Prevents a second vote on the same revision while allowing a new vote
+  after the PR head SHA changes
+- Preserves prior revision votes for exact-revision evidence
 - D1 updates (user_votes, pull_requests consensus, pr_participants)
 - Rate limiting (5 votes/60s per user)
 
@@ -336,6 +338,43 @@ workflow shell steps with synthetic contact data and a mock HTTP client.
 These checks verify that success and failure paths never print contact data,
 that only aggregate counts are reported, and that failed registration fetches
 stop the step. GitHub validation runs this check separately from `npm run check`.
+
+## Repository management and maintainer workflow
+
+The stewardship and maintainer integration tests live in:
+
+- `tests/worker/integration/repoManagement.test.ts`
+- `tests/worker/integration/verifiedMaintainers.test.ts`
+- `tests/worker/integration/workflow.test.ts`
+- `tests/worker/integration/vote.test.ts`
+
+Run the focused Worker boundary tests with:
+
+```bash
+npx vitest run tests/worker/integration/repoManagement.test.ts \
+  tests/worker/integration/verifiedMaintainers.test.ts \
+  tests/worker/integration/workflow.test.ts \
+  tests/worker/integration/vote.test.ts
+```
+
+The GitHub requests in these tests are mocked. They verify authorization,
+revision checks, repository IDs, retries, and audit records. Upstream submission
+tests also verify that a created PR whose head SHA differs from the approved
+SHA is marked failed and closed when GitHub confirms the close request. They
+do not replace preview testing with an OAuth account and a controlled GitHub
+repository. `npm run db:seed` applies the current `schema.sql` snapshot and
+development seed data to the local D1 database; upgrade behavior must be
+validated by applying ordered files from `migrations/` to a separate empty
+local database. Never use the seed command against a remote database.
+
+Migration `0025_revision_specific_validator_votes.sql` adds
+`validator_revision_votes` and copies votes with a known head SHA. The
+production Worker can continue using the PR-level key on `user_votes`.
+Before deploying to the shared D1 database, check the remote migration
+history for earlier filenames from this PR, including
+`0023_verified_maintainer_display_name.sql` and the original form of
+`0025_revision_specific_validator_votes.sql`. If either ran, prepare a
+forward repair against the actual deployed schema before proceeding.
 
 ## Local repository language review
 
