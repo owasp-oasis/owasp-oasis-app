@@ -7,6 +7,7 @@ export const SIGNUP_ROLE_CHOICES = [
   { id: 'scout', name: 'Repo scout', description: 'Find repositories where OASIS can help.' },
   { id: 'mentor', name: 'Application security mentor', description: 'Help contributors build security skills.' },
   { id: 'tooling', name: 'Tooling and Metrics Scout', description: 'Improve OASIS tools and insights.' },
+  { id: 'developer', name: 'Developer', description: 'Build and improve the OASIS workspace and website.' },
   { id: 'other', name: 'Other', description: 'Share another way you would like to contribute.' },
 ] as const;
 

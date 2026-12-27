@@ -2,7 +2,7 @@ import { sanitize } from './validation.js';
 
 // Keep in sync with the signup choices; a test asserts parity.
 export const CONTRIBUTION_INTEREST_IDS = [
-  'validator', 'steward', 'contact', 'operator', 'advocate', 'scout', 'mentor', 'tooling', 'other',
+  'validator', 'steward', 'contact', 'operator', 'advocate', 'scout', 'mentor', 'tooling', 'developer', 'other',
 ] as const;
 type Interest = typeof CONTRIBUTION_INTEREST_IDS[number];
 export interface RegistrationInterests {

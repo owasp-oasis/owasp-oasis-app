@@ -150,6 +150,11 @@ const roles = [
     body: 'Find and integrate new tools that improve OASIS speed, scale, and efficacy. Make them available to Fix Automation Operators and Project Owners for new and existing projects.',
     color: 'green',
   },
+  {
+    title: 'Developers',
+    body: 'Build and improve the OASIS workspace and website. Add features, fix bugs and help monitor changes after they go live.',
+    color: 'blue',
+  },
 ]
 
 export default function Overview() {
