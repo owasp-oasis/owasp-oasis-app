@@ -86,7 +86,7 @@ export async function handleVerifiedMaintainers(request: Request, env: Env): Pro
   }
 
   const blockedByRemoval = () => jsonErr(
-    'The OASIS Repo Security Steward removed you from this repository roster. Ask them to allow you to reconnect.', 403, request,
+    'The Project Security Steward removed you from this repository roster. Ask them to allow you to reconnect.', 403, request,
   );
   const removal = await env.DB.prepare(`
     SELECT 1 AS blocked FROM verified_upstream_maintainers

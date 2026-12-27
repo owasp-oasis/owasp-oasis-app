@@ -152,12 +152,12 @@ model and narrowly scoped credential; do not automatically reuse
 
 ## Repository stewardship and maintainer capabilities
 
-Repo Security Stewardship and upstream maintainer status are separate OASIS
+Project Security Stewardship and upstream maintainer status are separate OASIS
 capabilities. The authenticated GitHub user ID is the identity key; usernames
 are display data and are re-verified against GitHub before a new assignment.
 
 - Only an OASIS administrator may approve or decline a Steward request.
-- A repository has at most one active OASIS Repo Security Steward. The
+- A repository has at most one active Project Security Steward. The
   assigned Steward may add, edit, or remove repo-specific OASIS Role
   assignments and remove a maintainer's OASIS registration.
 - Removing a registration does not revoke GitHub access. OASIS does not grant

@@ -129,7 +129,7 @@ const reasons = [
   {
     icon: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
     title: 'Community',
-    body: 'Join validators, project owners, and maintainers building a cooperative model for open source security.',
+    body: 'Join validators, Project Security Stewards, and maintainers building a cooperative model for open source security.',
     green: true,
   },
   {
@@ -175,7 +175,7 @@ export default function Home() {
               <div className="ethos-item"><b>Urgency</b><span>AI threats are exploiting open source faster than any one team can respond.</span></div>
               <div className="ethos-item"><b>Agency</b><span>Security professionals can apply their expertise directly to software everyone uses.</span></div>
               <div className="ethos-item"><b>Trust</b><span>Community validation delivers trusted fixes, not AI noise, to the open source community.</span></div>
-              <div className="ethos-item"><b>Community</b><span>Maintainers, validators, and project owners cooperate in the open.</span></div>
+              <div className="ethos-item"><b>Community</b><span>Maintainers, validators, and Project Security Stewards cooperate in the open.</span></div>
             </div>
           </div>
 

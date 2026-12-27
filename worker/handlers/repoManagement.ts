@@ -7,7 +7,7 @@ interface RepoRow { id: number; name: string; full_name: string; active: number 
 interface GitHubUser { id: number; login: string; name?: string | null }
 
 const PROTECTED_ROLE_NAMES = new Set([
-  'steward', 'repo steward', 'security steward', 'repo security steward',
+  'steward', 'repo steward', 'security steward', 'repo security steward', 'project security steward',
   'maintainer', 'upstream maintainer', 'member', 'repo member',
 ]);
 
@@ -32,7 +32,7 @@ async function requireSteward(request: Request, env: Env, repoId: number) {
   const principal = await getRequestPrincipal(request, env);
   if (!principal.session) return { response: jsonErr('Sign in with GitHub to manage repo roles', 401, request) };
   if (!await isRepoSteward(env, repoId, principal.session.github_user_id)) {
-    return { response: jsonErr('The assigned OASIS Repo Security Steward is required', 403, request) };
+    return { response: jsonErr('The assigned Project Security Steward is required', 403, request) };
   }
   return { principal };
 }
@@ -107,7 +107,7 @@ export async function handleRepoManagement(request: Request, env: Env, repoId: n
   if (!identity || identity.id !== principal.session.github_user_id) return jsonErr('Could not verify your current GitHub identity. Sign in again and retry.', 403, request);
   const steward = await env.DB.prepare('SELECT 1 FROM repository_stewards WHERE oasis_repo_id = ?')
     .bind(repoId).first();
-  if (steward) return jsonErr('This repository already has an OASIS Repo Security Steward', 409, request);
+  if (steward) return jsonErr('This repository already has a Project Security Steward', 409, request);
 
   const now = new Date().toISOString();
   const requestId = crypto.randomUUID();
@@ -168,7 +168,7 @@ export async function handleReviewStewardshipRequest(
             AND s.github_user_id = repository_stewardship_requests.requester_github_user_id)`)
         .bind(principal.session.github_user_id, principal.session.github_login, now, requestId, repoId),
     ]);
-    if (!(results[1]?.meta?.changes ?? 0)) return jsonErr('Another OASIS Repo Security Steward is already assigned', 409, request);
+    if (!(results[1]?.meta?.changes ?? 0)) return jsonErr('Another Project Security Steward is already assigned', 409, request);
   }
 
   await recordPrivilegedAction(env, principal, {
@@ -186,7 +186,7 @@ export async function handleEndRepoStewardship(request: Request, env: Env, repoI
   if (!await repoExists(env, repoId)) return jsonErr('OASIS repository not found', 404, request);
   const steward = await env.DB.prepare('SELECT github_user_id FROM repository_stewards WHERE oasis_repo_id = ?')
     .bind(repoId).first<{ github_user_id: number }>();
-  if (!steward) return jsonErr('No OASIS Repo Security Steward is assigned', 404, request);
+  if (!steward) return jsonErr('No Project Security Steward is assigned', 404, request);
   const canResign = steward.github_user_id === principal.session.github_user_id;
   const canRemove = roleAllows(principal.role, 'admin');
   if (!canResign && !canRemove) return jsonErr('Only the assigned Steward or an OASIS administrator can end stewardship', 403, request);
@@ -312,7 +312,7 @@ export async function handleRemoveRegisteredMaintainer(request: Request, env: En
   // Clearing a removal is also open to OASIS administrators, so a maintainer is
   // not locked out permanently when the repository has no Steward.
   if (!isSteward && !(action === 'allow_reconnect' && roleAllows(principal.role, 'admin'))) {
-    return jsonErr('The assigned OASIS Repo Security Steward is required', 403, request);
+    return jsonErr('The assigned Project Security Steward is required', 403, request);
   }
   const now = new Date().toISOString();
 

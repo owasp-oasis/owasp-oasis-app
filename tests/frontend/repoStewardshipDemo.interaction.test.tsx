@@ -66,7 +66,7 @@ describe('repository stewardship demo', () => {
 
     await user.click(screen.getByRole('button', { name: 'OASIS reviewer' }))
     expect(screen.getByText('Jordan OSS')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Appoint Security Steward' }))
+    await user.click(screen.getByRole('button', { name: 'Appoint Project Security Steward' }))
     await waitFor(() => expect(screen.getByText('Jordan OSS')).toBeTruthy())
     expect(screen.getByRole('button', { name: 'Add Repo Role' })).toBeTruthy()
     expect(screen.getByText(/Demo only; no changes were saved/)).toBeTruthy()

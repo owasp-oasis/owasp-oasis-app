@@ -60,7 +60,7 @@ describe('repo stewardship and Repo Role management', () => {
 
     const path = `/api/workspace/repos/${repo.id}/roles`;
     expect((await SELF.fetch(request(path, 'POST', other, makeCsrf(), { login: 'octocat', role_name: 'Fix Editor' }))).status).toBe(403);
-    for (const role_name of ['Repo Member', 'OASIS Repo Member', 'OASIS Repo Security Steward', 'Upstream Maintainer']) {
+    for (const role_name of ['Repo Member', 'OASIS Repo Member', 'OASIS Repo Security Steward', 'Project Security Steward', 'OASIS Project Security Steward', 'Upstream Maintainer']) {
       expect((await SELF.fetch(request(path, 'POST', steward, makeCsrf(), { login: 'octocat', role_name }))).status).toBe(400);
     }
     const added = await SELF.fetch(request(path, 'POST', steward, makeCsrf(), { login: 'octocat', role_name: 'Fix Editor', role_description: 'Reviews generated patches' }));

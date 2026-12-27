@@ -455,7 +455,9 @@ Needs Review → Trusted → Maintainer Review → Maintainer Accepted → Submi
 | Errors | Calm, actionable, never blame the user |
 | Press | Factual, cite data, few adjectives |
 
-**Canonical terms** (use these; avoid the alternatives in parentheses): candidate fix (patch, suggestion, PR) · validator (reviewer, judge) · fix automation (AI, bot) · project owner (lead, champion) · maintainer (upstream developer) · upstream submission (sending, pushing) · upstream acceptance (merge, sign-off) · validation (testing, QA) · credibility-weighted (reputation-based).
+**Canonical terms** (use these; avoid the alternatives in parentheses): candidate fix (patch, suggestion, PR) · validator (reviewer, judge) · fix automation (AI, bot) · Project Security Steward (avoid: project owner, Repo Security Steward) · maintainer (upstream developer) · upstream submission (sending, pushing) · upstream acceptance (merge, sign-off) · validation (testing, QA) · credibility-weighted (reputation-based).
+
+A Project Security Steward is the security leader for an open source project in OASIS. The steward leads the project's security work from end to end: getting its repo into OASIS, deciding which fixes the community sees, and helping validated fixes reach the maintainers. A project has at most one steward and may have none; a steward can lead several projects. Stewards do not own projects or replace maintainers: they are peers. The community decides whether a fix is trusted, maintainers decide whether it is merged, and building a team is optional.
 
 **Approved messages (verbatim):** Tagline "Fix open source. Together." · CTA "Join Team OASIS. Validate a fix today." · Footer "Open source powers the world. Vibe hacking exploits it. Team OASIS fixes it."
 

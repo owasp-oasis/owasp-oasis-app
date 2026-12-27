@@ -241,9 +241,9 @@ export default function BrandGuide() {
                       <td>AI, bot, auto-patcher</td>
                     </tr>
                     <tr>
-                      <td><strong>Project owner</strong></td>
-                      <td>The validator who has taken responsibility for shepherding a candidate fix to upstream acceptance</td>
-                      <td>lead, owner, champion</td>
+                      <td><strong>Project Security Steward</strong></td>
+                      <td>The security leader for an open source project in OASIS, leading security work from onboarding its repository and deciding which fixes the community sees to helping validated fixes reach maintainers. Community validators decide trust; maintainers decide what merges. A project may have one steward or none; a steward may lead several projects. Stewards are maintainers' peers, do not own projects, and need not build a team.</td>
+                      <td>Project owner, Repo Security Steward</td>
                     </tr>
                     <tr>
                       <td><strong>Maintainer</strong></td>
