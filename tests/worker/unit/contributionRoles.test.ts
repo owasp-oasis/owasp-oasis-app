@@ -19,6 +19,15 @@ describe('signup interest validation', () => {
 });
 
 describe('contribution role choices', () => {
+  it('offers Developer immediately before Other', () => {
+    expect(SIGNUP_ROLE_CHOICES.slice(-2)).toEqual([
+      { id: 'developer', name: 'Developer', description: 'Build and improve the OASIS workspace and website.' },
+      { id: 'other', name: 'Other', description: 'Share another way you would like to contribute.' },
+    ]);
+    expect(validateRegistrationInterests(['developer'], '')).toEqual({
+      ok: true, value: { interests: ['developer'], other: '' },
+    });
+  });
   it('presents the repo security steward/owner interest without changing its stored id', () => {
     const steward = SIGNUP_ROLE_CHOICES.find(role => role.id === 'steward');
     expect(steward).toEqual({
