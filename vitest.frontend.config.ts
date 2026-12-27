@@ -6,6 +6,6 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     // jsdom interaction tests; vitest.config.ts excludes the same pattern.
-    include: ['tests/frontend/**/*.interaction.test.ts'],
+    include: ['tests/frontend/**/*.interaction.test.{ts,tsx}'],
   },
 })

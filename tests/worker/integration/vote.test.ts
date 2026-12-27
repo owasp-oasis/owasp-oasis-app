@@ -419,7 +419,7 @@ describe('POST /api/vote', () => {
     });
 
     it('records optional Team attribution for a current Team member', async () => {
-      const { sessionCookie, tokenCookie, login } = await createTestSession(env);
+      const { sessionCookie, tokenCookie, login } = await createTestSession(env, { github_user_id: 101 });
       const csrf = makeCsrf();
       const timestamp = new Date().toISOString();
       await env.DB.prepare(`INSERT INTO teams (name, description, membership_mode, status, owner_login, created_at, updated_at)
@@ -565,6 +565,47 @@ describe('POST /api/vote', () => {
       expect(res2.status).toBe(409);
     });
 
+    it('allows the same validator to vote again on a new head revision', async () => {
+      const { sessionCookie, tokenCookie, login } = await createTestSession(env);
+      await insertTestPR(env);
+
+      async function currentVotes() {
+        const response = await SELF.fetch(new Request('http://localhost/api/votes/mine', {
+          headers: { Cookie: `${sessionCookie}; ${tokenCookie}` },
+        }));
+        expect(response.status).toBe(200);
+        return (await response.json()).votes;
+      }
+
+      const first = await vote(1001, 'accept', makeCsrf(), sessionCookie, tokenCookie);
+      expect(first.status).toBe(200);
+      expect(await currentVotes()).toMatchObject([{ decision: 'accept', head_sha: 'test-head-sha' }]);
+      await env.DB.prepare("UPDATE pull_requests SET head_sha = 'pushed-revision-2' WHERE id = 1001").run();
+
+      expect(await currentVotes()).toEqual([]);
+      const stale = await vote(1001, 'modify', makeCsrf(), sessionCookie, tokenCookie, {
+        expected_head_sha: 'test-head-sha',
+      });
+      expect(stale.status).toBe(409);
+      const second = await vote(1001, 'modify', makeCsrf(), sessionCookie, tokenCookie, {
+        expected_head_sha: 'pushed-revision-2',
+      });
+      expect(second.status).toBe(200);
+      expect(await currentVotes()).toMatchObject([{ decision: 'modify', head_sha: 'pushed-revision-2' }]);
+      const projection = await env.DB.prepare(
+        'SELECT decision FROM user_votes WHERE github_login = ? AND pr_id = ?',
+      ).bind(login, 1001).all();
+      expect(projection.results).toEqual([{ decision: 'accept' }]);
+
+      const rows = await env.DB.prepare(
+        'SELECT decision, head_sha FROM validator_revision_votes WHERE github_login = ? AND pr_id = ? ORDER BY head_sha DESC',
+      ).bind(login, 1001).all<{ decision: string; head_sha: string }>();
+      expect(rows.results).toEqual([
+        { decision: 'accept', head_sha: 'test-head-sha' },
+        { decision: 'modify', head_sha: 'pushed-revision-2' },
+      ]);
+    });
+
     it('rejects invalid decision value', async () => {
       const { sessionCookie, tokenCookie } = await createTestSession(env);
       const csrf = makeCsrf();
@@ -588,7 +629,7 @@ describe('POST /api/vote', () => {
 
   describe('database updates', () => {
     it('creates user_votes row', async () => {
-      const { sessionCookie, tokenCookie, login } = await createTestSession(env);
+      const { sessionCookie, tokenCookie, login } = await createTestSession(env, { github_user_id: 101 });
       const csrf = makeCsrf();
 
       await insertTestPR(env);
@@ -603,6 +644,20 @@ describe('POST /api/vote', () => {
 
       expect(votes.results).toHaveLength(1);
       expect((votes.results[0] as any).decision).toBe('accept');
+      expect((votes.results[0] as any).github_user_id).toBe(101);
+      expect((votes.results[0] as any).head_sha).toBe('test-head-sha');
+    });
+
+    it('does not accept a vote when the candidate revision is unknown', async () => {
+      const { sessionCookie, tokenCookie } = await createTestSession(env);
+      const csrf = makeCsrf();
+      await insertTestPR(env);
+      await env.DB.prepare('UPDATE pull_requests SET head_sha = NULL WHERE id = 1001').run();
+
+      const response = await vote(1001, 'accept', csrf, sessionCookie, tokenCookie);
+      expect(response.status).toBe(409);
+      expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM user_votes').first<{ count: number }>())
+        .toMatchObject({ count: 0 });
     });
 
     it('updates pull_requests consensus_accept count', async () => {

@@ -30,8 +30,8 @@ function ConsensusBar({ pr }: { pr: CandidateFix }) {
 export default function PRsTab({ data, loading }: { data: CandidateFix[]; loading: boolean }) {
   const { user, loading: authLoading, preferences: onboarding } = useAuth()
   const { preferences, loading: prefsLoading, error: prefsError, notify } = useWorkspace()
-  const votes = useWorkspaceData<{ votes?: {pr_id: number; decision: Decision}[] }>(user ? '/api/votes/mine' : null, {})
-  const [recorded, setRecorded] = useState<Map<number, Decision>>(new Map())
+  const votes = useWorkspaceData<{ votes?: {pr_id: number; head_sha: string; decision: Decision}[] }>(user ? '/api/votes/mine' : null, {})
+  const [recorded, setRecorded] = useState<Map<number, { head_sha: string; decision: Decision }>>(new Map())
   const [params] = useSearchParams()
   const route = useParams()
   const navigate = useNavigate()
@@ -43,8 +43,19 @@ export default function PRsTab({ data, loading }: { data: CandidateFix[]; loadin
   const repo = params.get('repo') ?? ''
   const bypass = params.get('all') === '1'
   useEffect(() => setRecorded(new Map()), [user?.login])
-  const myVotes = useMemo(() => new Map([...(votes.data.votes ?? []).map(v=>[v.pr_id,v.decision] as const), ...recorded]), [votes.data,recorded])
-  const augmented = useMemo(() => data.map(pr=> {const decision = recorded.get(pr.id);return decision?{...pr,[`consensus_${decision}`]:(pr[`consensus_${decision}`]??0)+1}:pr}),[data,recorded])
+  const currentRecorded = useMemo(() => new Map(data.flatMap(pr => {
+    const vote = recorded.get(pr.id)
+    return vote && vote.head_sha === pr.head_sha ? [[pr.id, vote.decision] as const] : []
+  })), [data, recorded])
+  const myVotes = useMemo(() => {
+    const heads = new Map(data.map(pr => [pr.id, pr.head_sha]))
+    return new Map([
+      ...(votes.data.votes ?? []).filter(vote => heads.get(vote.pr_id) === vote.head_sha)
+        .map(vote => [vote.pr_id, vote.decision] as const),
+      ...currentRecorded,
+    ])
+  }, [data, votes.data, currentRecorded])
+  const augmented = useMemo(() => data.map(pr=> {const decision = currentRecorded.get(pr.id);return decision?{...pr,[`consensus_${decision}`]:(pr[`consensus_${decision}`]??0)+1}:pr}),[data,currentRecorded])
   const languageFilters = (params.get('lang')?.split(',') ?? (!bypass ? onboarding?.languages : [])) ?? []
   const severityFilters = params.get('severity')?.split(',') ?? []
   const filtered = sortFixes(augmented.filter(pr =>
@@ -111,7 +122,11 @@ export default function PRsTab({ data, loading }: { data: CandidateFix[]; loadin
     document.addEventListener('keydown',handle);return()=>document.removeEventListener('keydown',handle)
   },[preferences.keyboardShortcuts,reviewItems,selectedIndex,open])
   function voted(pr:PanelPR,decision:Decision){
-    setRecorded(previous=>new Map(previous).set(pr.id,decision));notify(`Vote recorded on ${pr.repo_name}#${pr.number}`)
+    if (pr.head_sha) {
+      const head_sha = pr.head_sha
+      setRecorded(previous => new Map(previous).set(pr.id, { head_sha, decision }))
+    }
+    notify(`Vote recorded on ${pr.repo_name}#${pr.number}`)
     const rest=[...filtered.slice(selectedIndex+1),...filtered.slice(0,Math.max(0,selectedIndex))]
     const next=rest.find(item=>item.id!==pr.id&&item.state==='open'&&!myVotes.has(item.id))
     if(next)open(next);else {setClosed(true);navigate('/workspace/fixes?'+params.toString(),{replace:true})}

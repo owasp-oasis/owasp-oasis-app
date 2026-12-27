@@ -1528,7 +1528,7 @@ class Component extends DCLogic {
       const need = [];
       if (sel.participants < 10) need.push(`${10 - sel.participants} more participant${10 - sel.participants === 1 ? '' : 's'}`);
       if (sel.rate < 0.75) need.push('a higher accept rate');
-      const trustNote = sel.status === 'Trusted' ? 'Meets the Trusted threshold. Ready for project owners to consider for upstream submission.' : sel.state === 'closed' ? `Closed ${sel.merged ? 'after upstream merge' : 'without a confirmed upstream merge'}.` : `Needs ${need.join(' and ')} to reach Trusted.`;
+      const trustNote = sel.status === 'Trusted' ? 'Meets the Trusted threshold. Ready for Project Security Stewards to consider for upstream submission.' : sel.state === 'closed' ? `Closed ${sel.merged ? 'after upstream merge' : 'without a confirmed upstream merge'}.` : `Needs ${need.join(' and ')} to reach Trusted.`;
       selOut = { ...sel, cwe: sel.cweFull, trustNote, partPct: pct(Math.min(1, sel.participants / 10) * 100), ratePct: pct(Math.min(1, sel.rate / 0.75) * 100),
         file: d.file, adds: d.lines.filter(l => l[0] === '+').length, dels: d.lines.filter(l => l[0] === '-').length,
         author: sel.author || 'appsecai-app[bot]', authorInitials: 'AI', openedLabel: sel.openedLabel || sel.updatedLabel, url: sel.url || '#', isReal: !!sel.isReal,
@@ -1836,7 +1836,7 @@ class Component extends DCLogic {
       focusPos, focusDots, focusPrev: () => moveFocus(-1), focusNext: () => moveFocus(1),
       projects: repoAgg, contributors, selC,
       maintainers: MAINT.map(([login, repo, sub, acc, resp]) => { const hrs = (resp.match(/(\d+)d/) ? +resp.match(/(\d+)d/)[1] * 24 : 0) + (resp.match(/(\d+)h/) ? +resp.match(/(\d+)h/)[1] : 0); return { login, repo, sub, acc, resp, initials: initials(login), rate: pct(acc / sub * 100), cells: Array.from({ length: sub }, (_, i) => ({ bg: i < acc ? '#0d9e52' : '#e8edf5' })), speedColor: hrs < 24 ? '#0d9e52' : hrs <= 72 ? '#e0a800' : '#d64545' }; }),
-      syncRuns: [['Success', 'Scheduled sync · 6 repositories, 12 PRs', '12m ago', '1m 48s'], ['Success', 'Scheduled sync', '4h ago', '1m 52s'], ['Partial', 'Scheduled sync · GitHub rate limit on xmlkit-rs', '8h ago', '3m 10s'], ['Success', 'Manual sync by project owner', '11h ago', '1m 41s'], ['Success', 'Scheduled sync', '12h ago', '1m 50s']].map(([state, label, when, dur]) => ({ state, label, when, dur, bg: state === 'Success' ? '#dcfce7' : '#ffedd5', fg: state === 'Success' ? '#166534' : '#9a3412' })),
+      syncRuns: [['Success', 'Scheduled sync · 6 repositories, 12 PRs', '12m ago', '1m 48s'], ['Success', 'Scheduled sync', '4h ago', '1m 52s'], ['Partial', 'Scheduled sync · GitHub rate limit on xmlkit-rs', '8h ago', '3m 10s'], ['Success', 'Manual sync by Project Security Steward', '11h ago', '1m 41s'], ['Success', 'Scheduled sync', '12h ago', '1m 50s']].map(([state, label, when, dur]) => ({ state, label, when, dur, bg: state === 'Success' ? '#dcfce7' : '#ffedd5', fg: state === 'Success' ? '#166534' : '#9a3412' })),
       isPrefs: screen === 'prefs',
       hideImg: (e) => { e.currentTarget.style.display = 'none'; },
       togglePrefs: () => this.setState({ usePrefs: !s.usePrefs, focusIdx: 0 }),

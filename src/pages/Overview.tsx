@@ -99,7 +99,7 @@ const principles = [
     will: [
       'Keep the authoritative review and decision process under the OWASP project',
       'Operate transparently — the GitHub-based workflow is auditable by anyone',
-      'Build trusted relationships between validators, project owners, and maintainers',
+      'Build trusted relationships between validators, Project Security Stewards, and maintainers',
       'Welcome validators at all experience levels — new practitioners learn alongside veterans',
     ],
     willNot: [
@@ -111,8 +111,8 @@ const principles = [
 
 const roles = [
   {
-    title: 'Project Owners',
-    body: 'Have a project of particular interest to you. Step in and manage its success.',
+    title: 'Project Security Stewards',
+    body: 'Lead a project\'s OASIS security work from onboarding its repository through helping validated fixes reach maintainers. The community decides trust; maintainers decide what merges.',
     color: 'green',
   },
   {
@@ -147,7 +147,7 @@ const roles = [
   },
   {
     title: 'Tooling & Metrics',
-    body: 'Find and integrate new tools that improve OASIS speed, scale, and efficacy. Make them available to Fix Automation Operators and Project Owners for new and existing projects.',
+    body: 'Find and integrate new tools that improve OASIS speed, scale, and efficacy. Make them available to Fix Automation Operators and Project Security Stewards for new and existing projects.',
     color: 'green',
   },
 ]

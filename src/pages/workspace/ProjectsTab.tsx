@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import './tabs.css'
 import { countUnvotedOpenFixes } from './fixModel'
 import { useAuth } from '../../context/AuthContext'
@@ -63,9 +64,10 @@ interface Props {
   data: (Repo & { open_pr_ids?: number[] })[]
   loading: boolean
   onNavigateToPRs: (repoId: number) => void
+  mockup?: boolean
 }
 
-export default function ProjectsTab({ data, loading, onNavigateToPRs }: Props) {
+export default function ProjectsTab({ data, loading, onNavigateToPRs, mockup = false }: Props) {
   const { user, loading: authLoading } = useAuth()
   const votes = useWorkspaceData<{ votes?: { pr_id: number; decision: Decision }[] }>(
     user ? '/api/votes/mine' : null, {},
@@ -78,6 +80,14 @@ export default function ProjectsTab({ data, loading, onNavigateToPRs }: Props) {
   }
   const [selectedRepo, setSelectedRepo] = useState<Repo | null>(null)
   const [langFilter, setLangFilter] = useState<string | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  useEffect(() => {
+    const repoId = Number(searchParams.get('repoId'))
+    if (!Number.isSafeInteger(repoId) || repoId <= 0 || !data.length) return
+    const repo = data.find(item => item.id === repoId)
+    if (repo) setSelectedRepo(repo)
+  }, [data, searchParams])
 
   if (loading) return <div className="tab-loading">Loading projects…</div>
   if (data.length === 0) return <div className="tab-empty">No project data yet. Sync will populate this shortly.</div>
@@ -89,10 +99,16 @@ export default function ProjectsTab({ data, loading, onNavigateToPRs }: Props) {
     <>
       <ProjectPanel
         repo={selectedRepo}
-        onClose={() => setSelectedRepo(null)}
+        onClose={() => {
+          setSelectedRepo(null)
+          const next = new URLSearchParams(searchParams)
+          next.delete('repoId')
+          setSearchParams(next, { replace: true })
+        }}
         onNavigateToPRs={onNavigateToPRs}
         myVotes={myVotes}
         onVoteSuccess={votes.retry}
+        mockup={mockup}
       />
 
       <div className="projects-tab">
@@ -107,14 +123,15 @@ export default function ProjectsTab({ data, loading, onNavigateToPRs }: Props) {
 
         <div className="projects-grid">
           {filteredData.map(repo => (
-            <button
+            <article
               key={repo.id}
               className="project-card"
-              onClick={() => setSelectedRepo(repo)}
             >
               <div className="project-card-header">
                 <div className="project-card-name">
-                  <span className="project-card-title">{repo.name}</span>
+                  <button type="button" className="project-card-title" onClick={() => setSelectedRepo(repo)}>
+                    {repo.name}
+                  </button>
                   {repo.upstream_url && (
                     <a
                       href={repo.upstream_url}
@@ -172,6 +189,14 @@ export default function ProjectsTab({ data, loading, onNavigateToPRs }: Props) {
                 </button>
               </div>
 
+              {mockup && (
+                <div className="project-card-summary" aria-label="Project summary">
+                  {repo.stars > 0 && <span>⭐ {repo.stars.toLocaleString()} stars</span>}
+                  <span>{repo.total_prs.toLocaleString()} total PRs</span>
+                  <span>{repo.contributors.toLocaleString()} contributors</span>
+                </div>
+              )}
+
               <div className="project-card-consensus">
                 <ConsensusBar
                   accept={repo.total_accept}
@@ -180,10 +205,11 @@ export default function ProjectsTab({ data, loading, onNavigateToPRs }: Props) {
                 />
                 <button className="consensus-labels" onClick={(e) => { e.stopPropagation(); onNavigateToPRs(repo.id) }}>Review {repo.name} fixes →</button>
               </div>
-            </button>
+            </article>
           ))}
         </div>
       </div>
+
     </>
   )
 }
